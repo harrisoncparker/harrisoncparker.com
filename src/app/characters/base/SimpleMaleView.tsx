@@ -5,6 +5,13 @@ import * as THREE from "three";
 import { shadeBody } from "./body";
 import { buildSimpleMale } from "./simple";
 
+interface Props {
+  build?: (seg: 12 | 16) => THREE.BufferGeometry;
+  title?: string;
+  height?: number;
+  defaultSeg?: 12 | 16;
+}
+
 type View = "shaded" | "silhouette" | "wireframe";
 const VIEWS = [
   { id: "front", label: "Front", angle: 0 },
@@ -13,11 +20,11 @@ const VIEWS = [
   { id: "back", label: "Back", angle: Math.PI },
 ];
 
-export default function SimpleMaleView() {
+export default function SimpleMaleView({ build = (seg) => buildSimpleMale({ seg }), title = "Base male, one mesh", height = 1.6, defaultSeg = 12 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cellRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [view, setView] = useState<View>("shaded");
-  const [seg, setSeg] = useState<12 | 16>(12);
+  const [seg, setSeg] = useState<12 | 16>(defaultSeg);
   const [tris, setTris] = useState(0);
   const st = useRef({ offset: 0, view: "shaded" as View, drag: null as null | number });
   const model = useRef<{ scene: THREE.Scene; root: THREE.Group; shaded: THREE.Mesh; sil: THREE.Mesh; wire: THREE.LineSegments } | null>(null);
@@ -27,7 +34,7 @@ export default function SimpleMaleView() {
   }, [view]);
 
   useEffect(() => {
-    const g = buildSimpleMale({ seg });
+    const g = build(seg);
     shadeBody(g, "#e2b294", 0.6);
     setTris(g.attributes.position.count / 3);
     const scene = new THREE.Scene();
@@ -36,7 +43,7 @@ export default function SimpleMaleView() {
     const sil = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: "#17161b" }));
     const wire = new THREE.LineSegments(new THREE.WireframeGeometry(g), new THREE.LineBasicMaterial({ color: "#3a1f16", transparent: true, opacity: 0.5 }));
     root.add(shaded, sil, wire);
-    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.34, 16), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.15, depthWrite: false }));
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.21 * height, 16), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.15, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2;
     sh.scale.y = 0.5;
     scene.add(sh, root);
@@ -45,6 +52,7 @@ export default function SimpleMaleView() {
       g.dispose();
       wire.geometry.dispose();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seg]);
 
   useEffect(() => {
@@ -73,13 +81,13 @@ export default function SimpleMaleView() {
           const r = el.getBoundingClientRect();
           if (r.bottom < 0 || r.top > Hh || r.width < 2) continue;
           mdl.root.rotation.y = v.angle + st.current.offset;
-          const aspect = r.width / r.height, hgt = 1.78;
+          const aspect = r.width / r.height, hgt = height * 1.11;
           cam.top = hgt / 2;
           cam.bottom = -hgt / 2;
           cam.left = (-hgt / 2) * aspect;
           cam.right = (hgt / 2) * aspect;
-          cam.position.set(0, 0.82, 6);
-          cam.lookAt(0, 0.82, 0);
+          cam.position.set(0, height * 0.51, 6);
+          cam.lookAt(0, height * 0.51, 0);
           cam.updateProjectionMatrix();
           const bottom = Hh - r.bottom;
           renderer.setViewport(r.left, bottom, r.width, r.height);
@@ -94,6 +102,7 @@ export default function SimpleMaleView() {
       cancelAnimationFrame(raf);
       renderer.dispose();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -110,9 +119,9 @@ export default function SimpleMaleView() {
     >
       <canvas ref={canvasRef} className="sm-canvas" />
       <header className="sm-head">
-        <h1>Base male, one mesh</h1>
+        <h1>{title}</h1>
         <p>
-          Every part shares vertices: the arms grow out of the shoulders, the legs out of the hips and the ears out of the head. {tris} triangles.
+          Every part shares vertices: the arms grow out of the shoulders, the legs out of the hips. {tris} triangles.
           Drag to turn all four views.
         </p>
         <div className="sm-controls">

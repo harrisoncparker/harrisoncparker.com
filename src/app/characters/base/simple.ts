@@ -20,7 +20,7 @@ const spow = (v: number, e: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
 
 interface Ring { y: number; rx: number; rz: number; z?: number; n?: number; side?: number }
 
-class Tris {
+export class Tris {
   pos: number[] = [];
   add(a: V3, b: V3, c: V3, inside: V3) {
     const n = c.clone().sub(b).cross(a.clone().sub(b));
@@ -35,7 +35,7 @@ class Tris {
 }
 
 /** Sweep a tube out of an existing loop of body vertices, along a path. */
-function sweep(t: Tris, loop: V3[], path: V3[], radii: [number, number][]) {
+export function sweep(t: Tris, loop: V3[], path: V3[], radii: [number, number][]) {
   const n = path.length;
   const T = path.map((_, i) => path[Math.min(n - 1, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize());
   let N0 = V(0, 0, 1).sub(T[0].clone().multiplyScalar(T[0].z));
