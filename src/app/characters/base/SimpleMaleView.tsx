@@ -6,10 +6,11 @@ import { shadeBody } from "./body";
 import { buildSimpleMale } from "./simple";
 
 interface Props {
-  build?: (seg: 12 | 16) => THREE.BufferGeometry;
+  build?: (detail: string) => THREE.BufferGeometry;
   title?: string;
   height?: number;
-  defaultSeg?: 12 | 16;
+  details?: { id: string; label: string }[];
+  defaultDetail?: string;
 }
 
 type View = "shaded" | "silhouette" | "wireframe";
@@ -20,11 +21,22 @@ const VIEWS = [
   { id: "back", label: "Back", angle: Math.PI },
 ];
 
-export default function SimpleMaleView({ build = (seg) => buildSimpleMale({ seg }), title = "Base male, one mesh", height = 1.6, defaultSeg = 12 }: Props) {
+const SIMPLE_DETAILS = [
+  { id: "12", label: "low (12-sided)" },
+  { id: "16", label: "medium (16-sided)" },
+];
+
+export default function SimpleMaleView({
+  build = (d) => buildSimpleMale({ seg: d === "16" ? 16 : 12 }),
+  title = "Base male, one mesh",
+  height = 1.6,
+  details = SIMPLE_DETAILS,
+  defaultDetail = "12",
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cellRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [view, setView] = useState<View>("shaded");
-  const [seg, setSeg] = useState<12 | 16>(defaultSeg);
+  const [seg, setSeg] = useState<string>(defaultDetail);
   const [tris, setTris] = useState(0);
   const st = useRef({ offset: 0, view: "shaded" as View, drag: null as null | number });
   const model = useRef<{ scene: THREE.Scene; root: THREE.Group; shaded: THREE.Mesh; sil: THREE.Mesh; wire: THREE.LineSegments } | null>(null);
@@ -129,8 +141,8 @@ export default function SimpleMaleView({ build = (seg) => buildSimpleMale({ seg 
             <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>{v}</button>
           ))}
           <span className="sep" />
-          {([12, 16] as const).map((n) => (
-            <button key={n} className={seg === n ? "on" : ""} onClick={() => setSeg(n)}>{n === 12 ? "low (12-sided)" : "medium (16-sided)"}</button>
+          {details.map((d) => (
+            <button key={d.id} className={seg === d.id ? "on" : ""} onClick={() => setSeg(d.id)}>{d.label}</button>
           ))}
           <span className="sep" />
           <button onClick={() => (st.current.offset = 0)}>reset turn</button>
