@@ -38,10 +38,9 @@ function decalMaterial() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshBasicMaterial({
     map: tex,
     alphaTest: 0.45,
-    roughness: 0.6,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,

@@ -84,7 +84,7 @@ export default function Generator() {
     camera: THREE.PerspectiveCamera;
     controls: OrbitControls;
     palette: PaletteTexture;
-    mat: THREE.MeshStandardMaterial;
+    mat: THREE.MeshBasicMaterial;
     face: FaceTextures;
     char?: THREE.Group;
   } | null>(null);
@@ -100,10 +100,8 @@ export default function Generator() {
     const el = mountRef.current!;
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    // unlit: colours come straight from the gradient swatch
+    renderer.toneMapping = THREE.NoToneMapping;
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -120,57 +118,38 @@ export default function Generator() {
     controls.maxPolarAngle = Math.PI * 0.55;
     controls.autoRotateSpeed = 1.2;
 
-    scene.add(new THREE.HemisphereLight("#d8e8ff", "#4a3f55", 1.9));
-    const key = new THREE.DirectionalLight("#fff6ea", 2.4);
-    const fill = new THREE.DirectionalLight("#ffffff", 0.8);
-    fill.position.set(-1, 1.5, 4);
-    scene.add(fill);
-    key.position.set(2.5, 4, 3);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.left = key.shadow.camera.bottom = -1.5;
-    key.shadow.camera.right = key.shadow.camera.top = 1.5;
-    key.shadow.bias = -0.0005;
-    scene.add(key);
-    const rim = new THREE.DirectionalLight("#5fd4ff", 1.6);
-    rim.position.set(-3, 2, -3);
-    scene.add(rim);
-
-    // low-poly platform
-    const floorMat = new THREE.MeshStandardMaterial({ color: "#2a2f45", flatShading: true, roughness: 0.9 });
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 0.08, 8), floorMat);
-    floor.position.y = -0.04;
-    floor.receiveShadow = true;
-    scene.add(floor);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.92, 0.012, 3, 8),
-      new THREE.MeshBasicMaterial({ color: "#3ef2ff" })
-    );
-    ring.rotation.x = Math.PI / 2;
+    // low-poly platform (unlit: top lighter than sides = fake light)
+    const basic = (color: string, o: Partial<THREE.MeshBasicMaterialParameters> = {}) => new THREE.MeshBasicMaterial({ color, ...o });
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 0.08, 8, 1, true), basic("#202438"));
+    plinth.position.y = -0.04;
+    plinth.rotation.y = Math.PI / 8;
+    scene.add(plinth);
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.9, 8), basic("#2b3048"));
+    top.rotation.x = -Math.PI / 2;
+    top.rotation.z = Math.PI / 8;
+    scene.add(top);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 0.885, 8), basic("#3ef2ff"));
+    ring.rotation.x = -Math.PI / 2;
     ring.rotation.z = Math.PI / 8;
     ring.position.y = 0.002;
     scene.add(ring);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(20, 8), new THREE.MeshStandardMaterial({ color: "#1f2333", roughness: 1 }));
+    // fake contact shadow: a dark octagon under the feet
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 8), basic("#000000", { transparent: true, opacity: 0.28, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.rotation.z = Math.PI / 8;
+    shadow.position.y = 0.003;
+    scene.add(shadow);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(20, 8), basic("#1d2132"));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.08;
-    ground.receiveShadow = true;
     scene.add(ground);
 
     const palette = new PaletteTexture();
-    const mat = new THREE.MeshStandardMaterial({
-      map: palette.map,
-      emissiveMap: palette.emissiveMap,
-      emissive: new THREE.Color("#ffffff"),
-      emissiveIntensity: 1.4,
-      flatShading: true,
-      roughness: 0.75,
-      metalness: 0.05,
-      side: THREE.DoubleSide,
-    });
+    const mat = new THREE.MeshBasicMaterial({ map: palette.map, side: THREE.DoubleSide });
     const face = new FaceTextures();
     ctx.current = { renderer, scene, camera, controls, palette, mat, face };
     face.load().then(() => setReady(true)).catch((e) => console.error("face PNGs failed to load", e));
-    (ctx.current as unknown as { ring: THREE.Mesh }).ring = ring;
+    Object.assign(ctx.current, { ring, shadow });
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = el;
@@ -220,6 +199,8 @@ export default function Generator() {
     }
     c.char = buildCharacter(state, { body: c.mat, ...c.face.materials });
     c.scene.add(c.char);
+    const sw = (c.char.userData.width as number) * 1.6;
+    (c as unknown as { shadow: THREE.Mesh }).shadow.scale.set(sw, sw * 0.75, 1);
   }, [state, ready]);
 
   useEffect(() => {
