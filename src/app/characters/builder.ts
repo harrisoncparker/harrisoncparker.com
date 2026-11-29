@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { paintGeometry, Slot } from "./palette";
+import type { BrowStyle, EyeStyle, MouthStyle } from "./face";
 
 export const HAIR_STYLES = ["bald", "buzz", "short", "long", "ponytail", "curly", "bun", "mohawk", "locs"] as const;
 export const TOPS = ["jumpsuit", "jacket", "armour", "tank", "coat", "hoodie"] as const;
 export const BOTTOMS = ["pants", "cargo", "skirt", "shorts", "leggings"] as const;
 export const SHOES = ["boots", "mag-boots", "sneakers"] as const;
+export const NOSE_STYLES = ["button", "wedge", "round", "long"] as const;
+export type NoseStyle = (typeof NOSE_STYLES)[number];
 export const ACCESSORIES = ["visor", "headset", "jetpack", "pauldron", "belt", "gloves", "collar"] as const;
 
 export type HairStyle = (typeof HAIR_STYLES)[number];
@@ -23,6 +26,10 @@ export interface CharacterParams {
   lips: number; // 0 thin .. 1 full
   eyes: number; // 0 small .. 1 large
   brow: number; // 0 light .. 1 heavy
+  eyeStyle: EyeStyle;
+  browStyle: BrowStyle;
+  mouthStyle: MouthStyle;
+  noseStyle: NoseStyle;
   hair: HairStyle;
   top: Top;
   bottom: Bottom;
@@ -87,8 +94,33 @@ function radiusAt(profile: [number, number][], y: number) {
 }
 const FLAT = Math.cos(Math.PI / 8); // distance to flat face on an octagon
 
-export function buildCharacter(p: CharacterParams, mat: THREE.Material): THREE.Group {
-  const k = new Kit(mat);
+/** z of the front of an 8-sided lathe (flat face forward) at (x, radius r). */
+function octFrontZ(x: number, r: number) {
+  const verts: [number, number][] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 8 + (i * Math.PI) / 4;
+    verts.push([r * Math.sin(a), r * Math.cos(a)]);
+  }
+  // front facets: vertices with z > 0, ordered by x
+  const front = verts.filter(([, z]) => z > 0).sort((a, b) => a[0] - b[0]);
+  const cx = THREE.MathUtils.clamp(x, front[0][0], front[front.length - 1][0]);
+  for (let i = 0; i < front.length - 1; i++) {
+    const [x0, z0] = front[i];
+    const [x1, z1] = front[i + 1];
+    if (cx >= x0 && cx <= x1) return lerp(z0, z1, (cx - x0) / (x1 - x0));
+  }
+  return r * FLAT;
+}
+
+export interface Materials {
+  body: THREE.Material;
+  eye: THREE.Material;
+  brow: THREE.Material;
+  mouth: THREE.Material;
+}
+
+export function buildCharacter(p: CharacterParams, mats: Materials): THREE.Group {
+  const k = new Kit(mats.body);
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const f = p.frame;
   const w = p.weight;
@@ -165,27 +197,62 @@ export function buildCharacter(p: CharacterParams, mat: THREE.Material): THREE.G
   ];
   const headDepth = 1.08;
   k.lathe(headProfile, "skin", headDepth, V(0, hy, 0), 8, Math.PI / 8, Math.PI * 2, [0.3, 0.85]);
-  const front = (y: number) => radiusAt(headProfile, y) * FLAT * headDepth;
+  const surfaceZ = (x: number, y: number) => octFrontZ(x, radiusAt(headProfile, y)) * headDepth;
+  const front = (y: number) => surfaceZ(0, y);
 
-  // eyes
-  const eyeY = 0.01;
-  const eyeS = 0.014 + 0.008 * p.eyes;
+  /** Textured plane bent to sit just above the head surface. */
+  const decal = (mat: THREE.Material, w: number, h: number, cx: number, cy: number, flip: boolean, rot = 0) => {
+    const geo = new THREE.PlaneGeometry(w, h, 10, 2);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i), ly = pos.getY(i);
+      const x = cx + lx * c - ly * sn;
+      const y = cy + lx * sn + ly * c;
+      pos.setXYZ(i, x, y, surfaceZ(x, y) + 0.0015);
+      if (flip) uv.setX(i, 1 - uv.getX(i));
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, hy, 0);
+    mesh.receiveShadow = true;
+    k.group.add(mesh);
+  };
+
+  // eyes + brows: PNG planes. Art has the outer corner at +x, so mirror the -x side.
+  const eyeY = 0.012;
+  const eyeW = (0.03 + 0.012 * p.eyes) / 0.64;
+  const browW = 0.04 / 0.86;
+  const browH = (browW / 4) * (1.7 + 1.5 * p.brow);
   for (const s of [-1, 1]) {
-    k.box(eyeS * 1.7, eyeS * (0.8 + 0.2 * f), 0.01, "white", V(s * 0.036, hy + eyeY, front(eyeY) + 0.0));
-    k.box(eyeS * 0.75, eyeS * (0.8 + 0.2 * f), 0.01, "eye", V(s * 0.035, hy + eyeY, front(eyeY) + 0.003));
-    // brows
-    k.box(0.034, 0.006 + 0.01 * p.brow, 0.012, "hair", V(s * 0.037, hy + eyeY + 0.022 + 0.003 * f, front(eyeY + 0.02) + 0.002), new THREE.Euler(0, 0, s * (0.08 - 0.12 * f)));
+    decal(mats.eye, eyeW, eyeW / 2, s * 0.037, eyeY, s < 0);
+    decal(mats.brow, browW, browH, s * 0.038, eyeY + 0.024 + 0.004 * p.eyes, s < 0, s * (0.03 - 0.08 * f));
     // ears
     k.box(0.018, 0.045, 0.03, "skin", V(s * 0.098, hy - 0.005, 0), undefined, [0.05, 0.4]);
   }
-  // nose
-  const noseY = -0.032;
-  const noseW = 0.014 + 0.012 * p.nose;
-  const nose = new THREE.ConeGeometry(noseW, 0.05, 4);
-  k.add(nose, "skin", { pos: V(0, hy + noseY, front(noseY) + 0.008), rot: new THREE.Euler(-0.25, Math.PI / 4, 0), scale: V(1, 1, 0.8), v: [0.2, 0.6] });
-  // mouth / lips (darker end of skin gradient)
-  const mouthY = -0.072;
-  k.box(0.028 + 0.012 * p.jaw, 0.008 + 0.012 * p.lips, 0.012, "skin", V(0, hy + mouthY, front(mouthY) + 0.002), undefined, [0.12, 0.2]);
+
+  // mouth: PNG plane tinted with a deeper warm skin tone
+  const mouthY = -0.07;
+  const mouthW = (0.034 + 0.01 * p.jaw) / 0.66;
+  decal(mats.mouth, mouthW, (mouthW / 2) * (0.95 + 0.6 * p.lips), 0, mouthY, false);
+
+  // nose: one simple primitive in the warm skin slot
+  const noseY = -0.03;
+  const nw = 0.016 + 0.012 * p.nose;
+  const nz = front(noseY);
+  const noseOpts = { v: [0.35, 0.75] as [number, number] };
+  if (p.noseStyle === "button") {
+    k.add(new THREE.BoxGeometry(nw, 0.028, 0.022), "warm", { ...noseOpts, pos: V(0, hy + noseY, nz + 0.006), rot: new THREE.Euler(-0.2, 0, 0) });
+  } else if (p.noseStyle === "wedge") {
+    // triangular prism: ridge forward, wide at the bottom
+    const g = new THREE.CylinderGeometry(0.001, nw * 0.75, 0.045, 3, 1);
+    k.add(g, "warm", { ...noseOpts, pos: V(0, hy + noseY + 0.004, nz + 0.004), rot: new THREE.Euler(-0.32, 0, 0), scale: V(1, 1, 1.1) });
+  } else if (p.noseStyle === "round") {
+    k.add(new THREE.IcosahedronGeometry(nw * 0.7, 0), "warm", { ...noseOpts, pos: V(0, hy + noseY - 0.006, nz + 0.004), scale: V(1, 0.85, 0.9) });
+  } else {
+    k.add(new THREE.BoxGeometry(nw * 0.8, 0.05, 0.02), "warm", { ...noseOpts, pos: V(0, hy + noseY + 0.006, nz + 0.007), rot: new THREE.Euler(-0.28, 0, 0) });
+  }
 
   // ---------- hair ----------
   buildHair(k, p.hair, hy, headProfile, headDepth);

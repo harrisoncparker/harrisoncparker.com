@@ -15,6 +15,7 @@ export const SLOTS = [
   "dark",
   "eye",
   "white",
+  "warm",
 ] as const;
 export type Slot = (typeof SLOTS)[number];
 
@@ -22,7 +23,18 @@ export const SLOT_COUNT = SLOTS.length;
 const COL_W = 32;
 const TEX_H = 256;
 
-export type PaletteColors = Record<Slot, string>;
+/** Slots the user/randomizer sets; "warm" is derived from skin. */
+export type PaletteColors = Record<Exclude<Slot, "warm">, string>;
+
+/** Warmer, slightly deeper version of a skin tone (noses, lips). */
+export function warmSkin(hex: string, deeper = 0): string {
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  const h = hsl.h > 0.5 ? hsl.h - 1 : hsl.h; // keep reds continuous
+  c.setHSL((h * 0.8 + 1) % 1, Math.min(1, hsl.s * 1.12 + 0.04), Math.max(0.05, hsl.l * (0.93 - deeper)));
+  return "#" + c.getHexString();
+}
 
 function shade(hex: string, amt: number): string {
   const c = new THREE.Color(hex);
@@ -66,7 +78,7 @@ export class PaletteTexture {
     ectx.fillStyle = "#000";
     ectx.fillRect(0, 0, this.emissiveCanvas.width, TEX_H);
     SLOTS.forEach((slot, i) => {
-      const base = colors[slot];
+      const base = slot === "warm" ? warmSkin(colors.skin) : colors[slot];
       const g = ctx.createLinearGradient(0, 0, 0, TEX_H);
       // canvas y=0 is texture v=1 (top of part) -> lighter at top
       g.addColorStop(0, shade(base, 0.1));

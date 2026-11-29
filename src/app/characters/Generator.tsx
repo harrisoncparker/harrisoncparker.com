@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
-import { PaletteTexture, PaletteColors } from "./palette";
+import { PaletteTexture, PaletteColors, warmSkin } from "./palette";
+import { FaceTextures, EYE_STYLES, BROW_STYLES, MOUTH_STYLES } from "./face";
 import {
   ACCESSORIES,
   BOTTOMS,
@@ -13,6 +14,7 @@ import {
   HAIR_STYLES,
   SHOES,
   TOPS,
+  NOSE_STYLES,
   Accessory,
 } from "./builder";
 
@@ -51,6 +53,10 @@ function randomState(seed: number): State {
     lips: r(),
     eyes: r(),
     brow: r(),
+    eyeStyle: pick(EYE_STYLES),
+    browStyle: pick(BROW_STYLES),
+    mouthStyle: pick(MOUTH_STYLES),
+    noseStyle: pick(NOSE_STYLES),
     hair: pick(HAIR_STYLES),
     top: pick(TOPS),
     bottom: frame > 0.6 && r() < 0.4 ? "skirt" : pick(BOTTOMS),
@@ -79,12 +85,14 @@ export default function Generator() {
     controls: OrbitControls;
     palette: PaletteTexture;
     mat: THREE.MeshStandardMaterial;
+    face: FaceTextures;
     char?: THREE.Group;
   } | null>(null);
   const [seed, setSeed] = useState(1337);
   const [state, setState] = useState<State>(() => randomState(1337));
   const [spin, setSpin] = useState(true);
   const [swatch, setSwatch] = useState("");
+  const [ready, setReady] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
 
   // ---- three setup ----
@@ -159,7 +167,9 @@ export default function Generator() {
       metalness: 0.05,
       side: THREE.DoubleSide,
     });
-    ctx.current = { renderer, scene, camera, controls, palette, mat };
+    const face = new FaceTextures();
+    ctx.current = { renderer, scene, camera, controls, palette, mat, face };
+    face.load().then(() => setReady(true)).catch((e) => console.error("face PNGs failed to load", e));
     (ctx.current as unknown as { ring: THREE.Mesh }).ring = ring;
 
     const resize = () => {
@@ -192,17 +202,25 @@ export default function Generator() {
   // ---- rebuild character on change ----
   useEffect(() => {
     const c = ctx.current;
-    if (!c) return;
+    if (!c || !ready) return;
     c.palette.update(state.colors);
+    c.face.update({
+      eye: state.eyeStyle,
+      brow: state.browStyle,
+      mouth: state.mouthStyle,
+      eyeColor: state.colors.eye,
+      hairColor: state.colors.hair,
+      lipColor: warmSkin(state.colors.skin, new THREE.Color(state.colors.skin).getHSL({ h: 0, s: 0, l: 0 }).l < 0.3 ? -0.25 : 0.12),
+    });
     setSwatch(c.palette.dataURL());
     ((c as unknown as { ring: THREE.Mesh }).ring.material as THREE.MeshBasicMaterial).color.set(state.colors.accent);
     if (c.char) {
       c.scene.remove(c.char);
       c.char.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     }
-    c.char = buildCharacter(state, c.mat);
+    c.char = buildCharacter(state, { body: c.mat, ...c.face.materials });
     c.scene.add(c.char);
-  }, [state]);
+  }, [state, ready]);
 
   useEffect(() => {
     if (ctx.current) ctx.current.controls.autoRotate = spin;
@@ -290,10 +308,18 @@ export default function Generator() {
             <ColorRow label="Skin tone" value={state.colors.skin} presets={SKIN_TONES} onChange={(v) => setColor("skin", v)} />
             <ColorRow label="Eyes" value={state.colors.eye} presets={EYE_COLORS} onChange={(v) => setColor("eye", v)} />
             <Slider label="Jaw" left="narrow" right="wide" value={state.jaw} onChange={(v) => set("jaw", v)} />
-            <Slider label="Nose" left="narrow" right="wide" value={state.nose} onChange={(v) => set("nose", v)} />
-            <Slider label="Lips" left="thin" right="full" value={state.lips} onChange={(v) => set("lips", v)} />
+            <Label>Eyes</Label>
+            <Chips options={EYE_STYLES} value={state.eyeStyle} onChange={(v) => set("eyeStyle", v)} />
             <Slider label="Eye size" value={state.eyes} onChange={(v) => set("eyes", v)} />
-            <Slider label="Brow" value={state.brow} onChange={(v) => set("brow", v)} />
+            <Label>Brows</Label>
+            <Chips options={BROW_STYLES} value={state.browStyle} onChange={(v) => set("browStyle", v)} />
+            <Slider label="Brow weight" value={state.brow} onChange={(v) => set("brow", v)} />
+            <Label>Nose</Label>
+            <Chips options={NOSE_STYLES} value={state.noseStyle} onChange={(v) => set("noseStyle", v)} />
+            <Slider label="Nose width" left="narrow" right="wide" value={state.nose} onChange={(v) => set("nose", v)} />
+            <Label>Mouth</Label>
+            <Chips options={MOUTH_STYLES} value={state.mouthStyle} onChange={(v) => set("mouthStyle", v)} />
+            <Slider label="Lips" left="thin" right="full" value={state.lips} onChange={(v) => set("lips", v)} />
           </Section>
 
           <Section title="Hair">
@@ -323,7 +349,7 @@ export default function Generator() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={swatch} alt="Gradient palette texture" className="w-full h-16 rounded border border-white/10" style={{ imageRendering: "pixelated" }} />
             )}
-            <p className="text-xs text-slate-400">skin · hair · primary · secondary · glow · metal · dark · iris · sclera</p>
+            <p className="text-xs text-slate-400">skin · hair · primary · secondary · glow · metal · dark · iris · sclera · warm skin</p>
           </Section>
 
           <Section title="Export">
