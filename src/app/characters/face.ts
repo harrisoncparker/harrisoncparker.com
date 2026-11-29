@@ -1,21 +1,39 @@
 import * as THREE from "three";
 
-export const EYE_STYLES = ["round", "almond", "hooded", "wide"] as const;
+export const EYE_STYLES = ["round", "almond", "hooded", "wide", "happy", "sleepy"] as const;
 export const BROW_STYLES = ["thin", "straight", "arched", "thick"] as const;
-export const MOUTH_STYLES = ["neutral", "smile", "full", "smirk"] as const;
+export const MOUTH_STYLES = ["neutral", "smile", "grin", "full", "smirk", "frown", "o"] as const;
 export type EyeStyle = (typeof EYE_STYLES)[number];
 export type BrowStyle = (typeof BROW_STYLES)[number];
 export type MouthStyle = (typeof MOUTH_STYLES)[number];
 
-const BASE = "/characters/face/";
+/** Images are shared by every character; load once. */
+const imgs: Record<string, HTMLImageElement> = {};
+let loading: Promise<void> | null = null;
 
-function load(src: string) {
-  return new Promise<HTMLImageElement>((res, rej) => {
-    const im = new Image();
-    im.onload = () => res(im);
-    im.onerror = rej;
-    im.src = BASE + src;
-  });
+export function loadFaceImages(base: string) {
+  if (loading) return loading;
+  const names = [
+    "iris",
+    ...EYE_STYLES.flatMap((s) => [`eye-${s}-sclera`, `eye-${s}-lash`]),
+    ...BROW_STYLES.map((s) => `brow-${s}`),
+    ...MOUTH_STYLES.map((s) => `mouth-${s}`),
+  ];
+  loading = Promise.all(
+    names.map(
+      (n) =>
+        new Promise<void>((res, rej) => {
+          const im = new Image();
+          im.onload = () => {
+            imgs[n] = im;
+            res();
+          };
+          im.onerror = () => rej(new Error("missing " + n));
+          im.src = base + n + ".png";
+        })
+    )
+  ).then(() => undefined);
+  return loading;
 }
 
 /** Draw an image multiplied by a colour, keeping its alpha. */
@@ -33,11 +51,11 @@ function tinted(img: HTMLImageElement, color: string) {
   return c;
 }
 
-function decalMaterial() {
+function decal() {
   const c = document.createElement("canvas");
+  c.width = c.height = 4;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
     alphaTest: 0.45,
@@ -50,55 +68,47 @@ function decalMaterial() {
 }
 
 /**
- * Loads the face PNGs once, then composites tinted versions
- * (iris -> eye colour, brows -> hair colour, mouth -> lip colour)
- * into one canvas texture per feature.
+ * One character's face textures: PNGs composited and tinted
+ * (iris -> eye colour, brows -> hair colour, mouth -> lip colour).
  */
-export class FaceTextures {
-  private imgs: Record<string, HTMLImageElement> = {};
-  eye = decalMaterial();
-  brow = decalMaterial();
-  mouth = decalMaterial();
-
-  async load() {
-    const names = [
-      "iris",
-      ...EYE_STYLES.flatMap((s) => [`eye-${s}-sclera`, `eye-${s}-lash`]),
-      ...BROW_STYLES.map((s) => `brow-${s}`),
-      ...MOUTH_STYLES.map((s) => `mouth-${s}`),
-    ];
-    const ims = await Promise.all(names.map((n) => load(n + ".png")));
-    names.forEach((n, i) => (this.imgs[n] = ims[i]));
-  }
+export class FaceSet {
+  eye = decal();
+  brow = decal();
+  mouth = decal();
 
   get materials() {
     return { eye: this.eye.mat, brow: this.brow.mat, mouth: this.mouth.mat };
   }
 
   update(o: { eye: EyeStyle; brow: BrowStyle; mouth: MouthStyle; eyeColor: string; hairColor: string; lipColor: string }) {
-    // eye: sclera -> iris clipped to sclera -> lashes + highlight
-    const sclera = this.imgs[`eye-${o.eye}-sclera`];
+    const sclera = imgs[`eye-${o.eye}-sclera`];
     const e = this.eye.c;
     e.width = sclera.width;
     e.height = sclera.height;
     const ex = e.getContext("2d")!;
     ex.drawImage(sclera, 0, 0);
     ex.globalCompositeOperation = "source-atop";
-    ex.drawImage(tinted(this.imgs.iris, o.eyeColor), 0, 0);
+    ex.drawImage(tinted(imgs.iris, o.eyeColor), 0, 0);
     ex.globalCompositeOperation = "source-over";
-    ex.drawImage(this.imgs[`eye-${o.eye}-lash`], 0, 0);
+    ex.drawImage(imgs[`eye-${o.eye}-lash`], 0, 0);
+    this.eye.tex.dispose();
     this.eye.tex.needsUpdate = true;
-
-    const b = tinted(this.imgs[`brow-${o.brow}`], o.hairColor);
-    this.blit(this.brow, b);
-    const m = tinted(this.imgs[`mouth-${o.mouth}`], o.lipColor);
-    this.blit(this.mouth, m);
+    this.blit(this.brow, tinted(imgs[`brow-${o.brow}`], o.hairColor));
+    this.blit(this.mouth, tinted(imgs[`mouth-${o.mouth}`], o.lipColor));
   }
 
-  private blit(d: ReturnType<typeof decalMaterial>, src: HTMLCanvasElement) {
+  private blit(d: ReturnType<typeof decal>, src: HTMLCanvasElement) {
     d.c.width = src.width;
     d.c.height = src.height;
     d.c.getContext("2d")!.drawImage(src, 0, 0);
+    d.tex.dispose();
     d.tex.needsUpdate = true;
+  }
+
+  dispose() {
+    for (const d of [this.eye, this.brow, this.mouth]) {
+      d.tex.dispose();
+      d.mat.dispose();
+    }
   }
 }

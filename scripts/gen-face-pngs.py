@@ -76,6 +76,30 @@ for style in EYES:
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
     save(im, f"eye-{style}-lash.png", EW, EH)
 
+# expression eyes ------------------------------------------------------
+# happy: closed upward arc, no sclera/iris
+im, d = canvas(EW, EH)
+save(im, "eye-happy-sclera.png", EW, EH)
+im, d = canvas(EW, EH)
+pts = [(-0.95 + 1.9 * i / 30, 0.18 - 0.42 * math.sin(math.pi * i / 30)) for i in range(31)]
+for i in range(30):
+    d.line([to_px(pts[i]), to_px(pts[i + 1])], fill=(25, 18, 16, 255), width=9 * SS)
+save(im, "eye-happy-lash.png", EW, EH)
+
+# sleepy: almond cut flat by a heavy upper lid
+top, bot = eye_pts("almond")
+lidY = -0.12
+ctop = [(x, max(y, lidY)) for x, y in top]
+im, d = canvas(EW, EH)
+d.polygon([to_px(p) for p in ctop + bot[::-1]], fill=(244, 240, 232, 255))
+save(im, "eye-sleepy-sclera.png", EW, EH)
+im, d = canvas(EW, EH)
+for i in range(len(ctop) - 1):
+    d.line([to_px(ctop[i]), to_px(ctop[i + 1])], fill=(25, 18, 16, 255), width=11 * SS)
+for i in range(len(bot) - 1):
+    d.line([to_px(bot[i]), to_px(bot[i + 1])], fill=(25, 18, 16, 150), width=3 * SS)
+save(im, "eye-sleepy-lash.png", EW, EH)
+
 # iris: greyscale, tinted by eye colour, clipped to the sclera
 im, d = canvas(EW, EH)
 cx, cy = to_px((0, 0.04))
@@ -116,7 +140,28 @@ MOUTHS = {
     "smile":   (0.9, 0.12, 0.18, 0.16, 0.0),
     "full":    (0.85, 0.24, 0.32, 0.02, 0.0),
     "smirk":   (0.8, 0.13, 0.19, 0.0, 0.16),
+    "frown":   (0.75, 0.13, 0.18, -0.13, 0.0),
 }
+def mouth_open(name, w, h, lift, teeth):
+    im, d = canvas(MW, MH)
+    s = 100
+    P = lambda p: ((MW / 2 + p[0] * s) * SS, (MH / 2 + p[1] * s) * SS)
+    n = 30
+    up = [(-w + 2 * w * i / n, -h * 0.35 * (1 - ((2 * i / n) - 1) ** 2) - lift * ((2 * i / n) - 1) ** 2) for i in range(n + 1)]
+    lo = [(-w + 2 * w * i / n, h * (1 - ((2 * i / n) - 1) ** 2) ** 0.8 - lift * ((2 * i / n) - 1) ** 2) for i in range(n + 1)]
+    poly = [P(p) for p in up + lo[::-1]]
+    d.polygon(poly, fill=(255, 255, 255, 255))  # lips (tinted)
+    inner = [(x * 0.82, y * 0.7) for x, y in up] + [(x * 0.82, y * 0.72) for x, y in lo[::-1]]
+    d.polygon([P(p) for p in inner], fill=(60, 30, 34, 255))
+    if teeth:
+        tt = [(x * 0.7, y * 0.7 + 0.01) for x, y in up] + [(x * 0.7, y * 0.7 + 0.08) for x, y in up[::-1]]
+        d.polygon([P(p) for p in tt], fill=(250, 250, 250, 255))
+    save(im, f"mouth-{name}.png", MW, MH)
+
+
+mouth_open("grin", 0.85, 0.36, 0.12, True)
+mouth_open("o", 0.32, 0.34, 0.0, False)
+
 for style, (mw, uh, lh, lift, asym) in MOUTHS.items():
     im, d = canvas(MW, MH)
     s = 100
