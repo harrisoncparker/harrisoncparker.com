@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { buildHuman, paintHuman, HumanParams } from "./human";
+import { buildHuman, paintHuman, HumanParams, HumanMesh } from "./human";
+import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadBase, buildFromBase, baseUrl } from "./quat";
 
 type View = "suit" | "skin" | "silhouette" | "wireframe";
 type Cell = { id: string; label: string; p: Omit<HumanParams, "detail">; skin: string; angle?: number };
@@ -34,13 +36,18 @@ const WOMEN: Cell[] = [
 ];
 const ALL = [...BASE, ...MEN, ...WOMEN];
 
-export default function HumanGallery() {
+type Source = "mesh" | "procedural";
+
+export default function HumanGallery({ assetDir = "/characters/base-meshes/" }: { assetDir?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cellRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [view, setView] = useState<View>("suit");
   const [detail, setDetail] = useState<HumanParams["detail"]>("high");
   const [custom, setCustom] = useState<Omit<HumanParams, "detail">>({ sex: 0.5, weight: 0.5, muscle: 0.5, height: 1.75, age: 0.3 });
   const [tris, setTris] = useState(0);
+  const [source, setSource] = useState<Source>("mesh");
+  const [loaded, setLoaded] = useState(0);
+  const gltfs = useRef<Record<string, GLTF>>({});
   const st = useRef({ offset: 0, view: "suit" as View, drag: null as null | number });
   const scenes = useRef<Record<string, { scene: THREE.Scene; root: THREE.Group; mesh: THREE.Mesh; sil: THREE.Mesh; wire: THREE.LineSegments; base: number }>>({});
   const mats = useRef({
@@ -60,7 +67,8 @@ export default function HumanGallery() {
       old.mesh.geometry.dispose();
       old.wire.geometry.dispose();
     }
-    const m = buildHuman({ ...c.p, detail });
+    const params = { ...c.p, detail };
+    const m: HumanMesh = source === "mesh" ? buildFromBase(gltfs.current[baseUrl(assetDir, params.sex, detail)], params) : buildHuman(params);
     paintHuman(m, v === "skin" ? { suit: c.skin, skin: c.skin } : { suit: SUIT, skin: c.skin }, 0.55);
     const scene = new THREE.Scene();
     const root = new THREE.Group();
@@ -78,12 +86,29 @@ export default function HumanGallery() {
 
   // build (or rebuild) every model when detail or colour mode changes
   const colourMode = view === "skin" ? "skin" : "suit";
+  // load the adapted meshes for this detail level
   useEffect(() => {
+    if (source !== "mesh") return;
+    const urls = [0, 1].map((s) => baseUrl(assetDir, s, detail));
+    let live = true;
+    Promise.all(urls.map(loadBase)).then((gs) => {
+      if (!live) return;
+      urls.forEach((u, i) => (gltfs.current[u] = gs[i]));
+      setLoaded((n) => n + 1);
+    }).catch((e) => console.error("base meshes failed to load", e));
+    return () => {
+      live = false;
+    };
+  }, [source, detail, assetDir]);
+  const ready = source === "procedural" || [0, 1].every((s) => gltfs.current[baseUrl(assetDir, s, detail)]);
+  useEffect(() => {
+    if (!ready) return;
     for (const c of ALL) make(c.id, c, colourMode);
     setTris(make("custom", { p: custom, skin: "#dd997a" }, colourMode));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail, colourMode]);
+  }, [detail, colourMode, source, loaded, ready]);
   useEffect(() => {
+    if (!ready) return;
     setTris(make("custom", { p: custom, skin: "#dd997a" }, colourMode));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [custom]);
@@ -166,8 +191,12 @@ export default function HumanGallery() {
       <canvas ref={canvasRef} className="hg-canvas" />
       <header className="hg-head">
         <h1>Base human, one mesh</h1>
-        <p>Shapes are measured from your base-model reference, row by row from the front and side. One parametric body blends masculine to feminine; weight, muscle, height and age make the variations. Drag to turn every model.</p>
+        <p>Adapted CC0 mesh: Quaternius &ldquo;Universal Base Characters&rdquo; (Regular male and female), simplified to low poly, posed into the A-pose and reshaped per body type. Procedural: one body measured from your reference. Drag to turn every model.</p>
         <div className="hg-controls">
+          {(["mesh", "procedural"] as Source[]).map((v) => (
+            <button key={v} className={source === v ? "on" : ""} onClick={() => setSource(v)}>{v === "mesh" ? "adapted CC0 mesh" : "procedural"}</button>
+          ))}
+          <span className="sep" />
           {(["suit", "skin", "silhouette", "wireframe"] as View[]).map((v) => (
             <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>{v === "suit" ? "bodysuit" : v === "skin" ? "skin only" : v}</button>
           ))}

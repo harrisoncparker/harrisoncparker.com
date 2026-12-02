@@ -22,7 +22,7 @@ export interface HumanParams {
   detail?: "medium" | "high" | "ultra";
 }
 
-export type Part = "suit" | "skin";
+export type Part = "suit" | "skin" | "eye" | "brow";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const lerp = THREE.MathUtils.lerp;
@@ -320,7 +320,8 @@ export function buildHuman(p: HumanParams): HumanMesh {
  * Unlit, faked light baked into vertex colours: each region's colour gets a
  * soft top-light gradient plus a small per-facet term, low contrast.
  */
-export function paintHuman(m: HumanMesh, colors: Record<Part, string>, contrast = 0.5) {
+export function paintHuman(m: HumanMesh, partial: Partial<Record<Part, string>> & { suit: string; skin: string }, contrast = 0.5) {
+  const colors: Record<Part, string> = { eye: "#2a1d18", brow: "#3a2a22", ...partial };
   const g = m.geometry;
   const pos = g.attributes.position;
   g.computeBoundingBox();
