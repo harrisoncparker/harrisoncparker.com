@@ -7,5 +7,5 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$OUT/face"
 cp "$ROOT"/public/characters/face/*.png "$OUT/face/"
 npx esbuild "$ROOT/scripts/artifact/entry.tsx" --bundle --minify --format=iife --jsx=automatic \
-  --target=es2020 --define:process.env.NODE_ENV='"production"' --outfile="$OUT/app.js" --log-level=warning
+  --target=es2020 --loader:.glb=base64 --define:process.env.NODE_ENV='"production"' --outfile="$OUT/app.js" --log-level=warning
 node "$ROOT/scripts/artifact/build-css.mjs" "$OUT/app.css"

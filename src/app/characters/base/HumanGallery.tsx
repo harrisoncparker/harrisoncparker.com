@@ -38,7 +38,7 @@ const ALL = [...BASE, ...MEN, ...WOMEN];
 
 type Source = "mesh" | "procedural";
 
-export default function HumanGallery({ assetDir = "/characters/base-meshes/" }: { assetDir?: string }) {
+export default function HumanGallery({ assetDir = "/characters/base-meshes/" }: { assetDir?: string | Record<string, string> }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cellRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [view, setView] = useState<View>("suit");

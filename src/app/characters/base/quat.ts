@@ -16,8 +16,11 @@ export function loadBase(url: string) {
   cache[url] ??= new GLTFLoader().loadAsync(url);
   return cache[url];
 }
-export const baseUrl = (dir: string, sex: number, detail: HumanParams["detail"]) =>
-  `${dir}${sex < 0.5 ? "male" : "female"}-${detail === "medium" ? "medium" : "high"}.glb`;
+/** URL for a base mesh: from a folder, or from a map of name -> URL (e.g. data: URLs). */
+export const baseUrl = (dir: string | Record<string, string>, sex: number, detail: HumanParams["detail"]) => {
+  const name = `${sex < 0.5 ? "male" : "female"}-${detail === "medium" ? "medium" : "high"}`;
+  return typeof dir === "string" ? `${dir}${name}.glb` : dir[name];
+};
 
 const V = () => new THREE.Vector3();
 const base = (name: string) => name.replace(/_(l|r)$/, "");
