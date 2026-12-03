@@ -91,7 +91,7 @@ p{max-width:44em}
 <thead><tr><th>Landmark</th><th class="n">Male</th><th class="n">Female</th></tr></thead>
 <tbody id="lm"></tbody>
 </table></div>
-<p style="font-size:14px;color:var(--mute)">⚠ = looks wrong; to be fixed before modelling. The chin is in front of the neck, so it cannot be seen in the front view: its height comes from the side view. The neck is measured at the midpoint between the chin and the neck base in both views; the two views agree to within 5 mm. Arm angle from vertical: male 26.1°, female 26.0°.</p>
+<p style="font-size:14px;color:var(--mute)">Fixed: wrist is where the forearm meets the hand; ankle is where the foot meets the shin (side view); hip is the top of the hip curve (95% of maximum width); waist is the middle of the narrowest band. Front and side hips agree to within 1 cm. The chin is in front of the neck, so it cannot be seen in the front view: its height comes from the side view. The neck is measured at the midpoint between the chin and the neck base in both views; the two views agree to within 5 mm. Arm angle from vertical: male 26.1°, female 26.0°.</p>
 </div>
 <div>
 <h2>Widths and depths (m)</h2>
@@ -134,8 +134,8 @@ p{max-width:44em}
 
 <script>
 {
-const lm=[["Top of head",1.799,1.679],["Chin (side view)",1.581,1.479],["Neck (mid)",1.561,1.454],["Neck base",1.541,1.426],["Shoulder",1.504,1.399],["Armpit",1.331,1.249],["Waist",1.229,1.156,1],["Hip",0.954,0.901],["Crotch",0.926,0.881],["Wrist",0.881,0.821,1],["Fingertip",0.819,0.769],["Knee",0.571,0.546],["Ankle",0.149,0.144,1]];
-const wd=[["Head",.203,.188,.195,.18],["Neck (mid)",.100,.068,.085,.062],["Shoulder",.455,.365,null,null],["Chest",null,null,.198,.188],["Waist",.205,.16,.14,.135],["Hip",.305,.302,.177,.185],["Knee (leg)",.075,.075,.09,.085],["Ankle (leg)",.049,.041,.06,.055],["Foot length",null,null,.24,.223]];
+const lm=[["Top of head",1.799,1.679],["Chin (side view)",1.581,1.479],["Neck (mid)",1.561,1.454],["Neck base",1.541,1.426],["Shoulder",1.504,1.399],["Armpit",1.331,1.249],["Waist",1.181,1.126],["Hip",0.991,0.936],["Crotch",0.926,0.881],["Wrist",1.006,0.939],["Fingertip",0.819,0.769],["Knee",0.571,0.546],["Ankle",0.096,0.094]];
+const wd=[["Head",.203,.188,.195,.18],["Neck (mid)",.100,.068,.085,.062],["Shoulder",.455,.365,null,null],["Chest",null,null,.198,.188],["Waist",.205,.16,.14,.135],["Hip",.305,.302,.177,.185],["Knee (leg)",.075,.075,.09,.085],["Ankle (leg)",.062,.053,.09,.083],["Foot length",null,null,.24,.223]];
 const f=v=>v==null?"–":v.toFixed(3);
 document.getElementById("lm").innerHTML=lm.map(r=>`<tr${r[3]?' class="flag"':''}><td>${r[0]}</td><td class="n">${f(r[1])}</td><td class="n">${f(r[2])}</td></tr>`).join("");
 document.getElementById("wd").innerHTML=wd.map(r=>`<tr><td>${r[0]}</td>${r.slice(1).map(v=>`<td class="n">${f(v)}</td>`).join("")}</tr>`).join("");

@@ -104,7 +104,7 @@ def x_of_col(c):
     return (c + 0.5) / PPM - CANVAS_W_M / 2
 
 
-def front_analysis(m, Hm, chin_z):
+def front_analysis(m, Hm, chin_z, ankle_z):
     H, W = m.shape
     cc = W // 2
     rows = {}
@@ -162,9 +162,17 @@ def front_analysis(m, Hm, chin_z):
     # waist: narrowest in upper 70% of armpit->crotch
     span = cr_r - ap_r
     w_cands = [t for t in torso if ap_r + 0.25 * span <= t[0] <= ap_r + 0.75 * span]
-    waist_r, waist_w = min(w_cands, key=lambda t: t[1])
+    # waist: middle of the rows within 5 mm of the narrowest width (the waist is often a flat band)
+    wmin = min(t[1] for t in w_cands)
+    flat = [t[0] for t in w_cands if t[1] <= wmin + 0.005]
+    waist_r = int(round(np.mean(flat)))
+    waist_w = width(info[waist_r]["centre"])
+    # hip: below the waist the outline keeps widening into the thighs, so the plain maximum sits
+    # at the crotch. Use the first row that reaches 95% of the maximum width (top of the hip curve).
     h_cands = [t for t in torso if t[0] > waist_r]
-    hip_r, hip_w = max(h_cands, key=lambda t: t[1])
+    hmax = max(t[1] for t in h_cands)
+    hip_r = next(t[0] for t in h_cands if t[1] >= 0.95 * hmax)
+    hip_w = hmax
 
     # legs: below crotch, the two runs nearest centre
     def leg_runs(r):
@@ -182,8 +190,8 @@ def front_analysis(m, Hm, chin_z):
             leg_w[r] = 0.5 * (width(L) + width(R))
     knee_c = {r: w for r, w in leg_w.items() if 0.22 * Hm < z_of_row(r) < 0.34 * Hm}
     knee_r = min(knee_c, key=knee_c.get)
-    ank_c = {r: w for r, w in leg_w.items() if 0.04 * Hm < z_of_row(r) < 0.11 * Hm}
-    ank_r = min(ank_c, key=ank_c.get)
+    # ankle: from the side view (top of the foot), where the foot outline meets the shin
+    ank_r = min(leg_w, key=lambda r: abs(r - row_of_z(ankle_z)))
 
     # arms: outermost runs below armpit that are not the centre run and not the leg runs
     arm_pts = {"L": [], "R": []}
@@ -201,8 +209,15 @@ def front_analysis(m, Hm, chin_z):
     def wrist(side):
         pts = arm_pts[side]
         a0, a1 = pts[0][0], pts[-1][0]
-        band = [p for p in pts if a0 + 0.55 * (a1 - a0) <= p[0] <= a0 + 0.9 * (a1 - a0)]
-        return min(band, key=lambda p: p[1][1] - p[1][0])[0]
+        # hand: widest run in the lower 30% of the arm (palm). Wrist: narrowest run in the
+        # 15 cm above the palm, i.e. where the forearm meets the hand.
+        w = lambda p: p[1][1] - p[1][0]
+        low = [p for p in pts if p[0] >= a0 + 0.7 * (a1 - a0)]
+        palm = max(low, key=w)[0]
+        band = [p for p in pts if palm - 0.15 * PPM <= p[0] < palm]
+        mn = min(w(p) for p in band)
+        flat = [p[0] for p in band if w(p) <= mn + 1]
+        return int(round(np.mean(flat)))
     wr_r = int(np.mean([wrist(s) for s in "LR"]))
 
     # arm angle: line fit through arm run centres from armpit to wrist (angle from vertical, deg)
@@ -302,7 +317,14 @@ def side_analysis(m, Hm):
     neck_r = (chin_r + nb_r) // 2
     e = edges(neck_r)
     nk = (z_of_row(neck_r), e[1] - e[0])
-    ank = min((p for p in profile if 0.04 * Hm < p[0] < 0.11 * Hm), key=lambda p: p[1])
+    # ankle: going up from the sole, first height where the depth falls to 1.5x the
+    # narrowest shin depth (the foot has blended into the leg); linear interpolation.
+    shin = min(p[1] for p in profile if 0.07 * Hm < p[0] < 0.13 * Hm)
+    lim = 1.5 * shin
+    i = next(i for i, p in enumerate(profile) if p[0] > 0.01 and p[1] <= lim)
+    a, b = profile[i - 1], profile[i]
+    az = a[0] + (a[1] - lim) / (a[1] - b[1]) * (b[0] - a[0])
+    ank = [az, lim]
     head = max((p for p in profile if p[0] > 0.87 * Hm), key=lambda p: p[1])
     chest = max((p for p in profile if 0.68 * Hm < p[0] < 0.78 * Hm), key=lambda p: p[1])
     waist = min((p for p in profile if 0.55 * Hm < p[0] < 0.65 * Hm), key=lambda p: p[1])
@@ -349,7 +371,7 @@ def main():
             nm, scale = normalise(m, Hm, cx)
             Image.fromarray((nm * 255).astype(np.uint8)).save(os.path.join(MASKS, f"{sex}_{view}.png"))
             if view == "front":
-                lm, widths, extra, prof, legp = front_analysis(nm, Hm, out[sex]["side"]["landmarks"]["chin"])
+                lm, widths, extra, prof, legp = front_analysis(nm, Hm, out[sex]["side"]["landmarks"]["chin"], out[sex]["side"]["landmarks"]["ankle"])
                 out[sex]["front"] = {"landmarks": lm, "widths": widths, **extra, "chin_source": "side view",
                                      "src_px_per_m": float((ys[-1] - ys[0] + 1) / Hm),
                                      "profile_width": prof, "leg_width_profile": legp}
