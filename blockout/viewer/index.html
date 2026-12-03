@@ -61,32 +61,54 @@ tr.flag td:first-child::after{content:" ⚠"}
 code{font-size:14px;overflow-wrap:anywhere}
 .files li{margin-bottom:4px}
 p{max-width:44em}
+.viewer{position:relative;height:min(70svh,560px);margin-top:22px;border-radius:12px;overflow:hidden;background:#0e3a32;touch-action:none}
+.viewer canvas{display:block;width:100%;height:100%}
+.vbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.vbar button{min-height:44px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:600 15px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.vbar button[aria-pressed=true]{background:#e6f5c8;color:#00463c;border-color:#e6f5c8}
+.vmsg{position:absolute;inset:auto 12px 12px 12px;color:#cfe3dc;font-size:13px;pointer-events:none}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:4px}
+.kpi div{border-top:2px solid #e6f5c8;padding-top:6px}
+.kpi b{font:700 clamp(20px,4vw,30px)/1.15 "Inter Tight",Inter,sans-serif;display:block}
+.kpi span{font-size:13px;color:#cfe3dc}
+.fixes{padding-left:20px}
+.fixes li{margin-bottom:8px}
 </style>
 
 <section class="band top">
 <div class="wrap">
-<h1>Forma blockout: paused at the topology check</h1>
-<p class="lede">The references are measured. Modelling waits for your choice: in Forma, joined parts cannot have the same vertex order for the male and female bodies.</p>
-<div class="status">
-<div class="st done"><b>Setup</b><span>forma-3d 0.4.2 pinned, Python venv</span></div>
-<div class="st done"><b>Step 1: measure refs</b><span>Masks, 1 cm profiles, landmarks</span></div>
-<div class="st bad"><b>Build method: your choice</b><span>Shape keys are no longer needed. Booleans still give only triangles.</span></div>
-<div class="st"><b>Steps 2–4</b><span>Not started: render, compare, loop</span></div>
+<h1>Forma blockout: both bodies built and measured</h1>
+<p class="lede">12 loop iterations. The silhouette targets and the arm angle are met. One landmark target is not met: a small notch at the shoulder reads as the armpit.</p>
+<div class="kpi">
+<div><b>0.934 / 0.930</b><span>Front IoU, male / female (target 0.92)</span></div>
+<div><b>0.971 / 0.966</b><span>Side IoU (target 0.90)</span></div>
+<div><b>−2.5° / −1.4°</b><span>Arm angle error (target 3°)</span></div>
+<div><b>1652 + 236</b><span>Tris body + head, 96% quads, 0 non-manifold</span></div>
+</div>
+<div class="viewer" id="v3d"><div class="vmsg" id="vmsg">Loading 3D model…</div></div>
+<div class="vbar">
+<button id="bm" aria-pressed="true">Male</button><button id="bf" aria-pressed="false">Female</button>
+<button id="bfr">Front</button><button id="bsd">Side</button><button id="bwr" aria-pressed="false">Wireframe</button>
+<span class="hint">Drag to turn, pinch to zoom.</span>
 </div>
 <div class="gal" id="gal">
-<figure><img src="img/male_front.png" alt="Male front mask with landmark lines"><figcaption>Male front · 1.80 m</figcaption></figure>
-<figure><img src="img/male_side.png" alt="Male side mask with landmark lines"><figcaption>Male side</figcaption></figure>
-<figure><img src="img/female_front.png" alt="Female front mask with landmark lines"><figcaption>Female front · 1.68 m</figcaption></figure>
-<figure><img src="img/female_side.png" alt="Female side mask with landmark lines"><figcaption>Female side</figcaption></figure>
+<figure><img src="img/male_final_overlay.png" alt="Male final overlay: ref grey, model outline red"><figcaption>Male: grey = ref, red line = model, red fill = too much, blue = too little</figcaption></figure>
+<figure><img src="img/female_final_overlay.png" alt="Female final overlay"><figcaption>Female overlay</figcaption></figure>
+<figure><img src="img/male_4view.jpg" alt="Forma 4-view render of the male"><figcaption>Male: Forma 4-view (one hand left out: its union failed in the preview only)</figcaption></figure>
+<figure><img src="img/female_4view.jpg" alt="Forma 4-view render of the female"><figcaption>Female: Forma 4-view</figcaption></figure>
+<figure><img src="img/male_front.png" alt="Male front mask with landmark lines"><figcaption>Male front ref · landmarks</figcaption></figure>
+<figure><img src="img/male_side.png" alt="Male side mask with landmark lines"><figcaption>Male side ref</figcaption></figure>
+<figure><img src="img/female_front.png" alt="Female front mask with landmark lines"><figcaption>Female front ref</figcaption></figure>
+<figure><img src="img/female_side.png" alt="Female side mask with landmark lines"><figcaption>Female side ref</figcaption></figure>
 </div>
-<div class="nav"><button id="prev" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button><span class="hint">Swipe or use the arrows. Lines show landmark height in metres.</span></div>
+<div class="nav"><button id="prev" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button><span class="hint">Swipe for overlays, Forma renders and ref measurements.</span></div>
 </div>
 </section>
 
 <section class="band">
 <div class="wrap grid2">
 <div>
-<h2>Measured landmarks (m)</h2>
+<h2>Ref landmarks (m)</h2>
 <div class="scroll"><table>
 <thead><tr><th>Landmark</th><th class="n">Male</th><th class="n">Female</th></tr></thead>
 <tbody id="lm"></tbody>
@@ -104,13 +126,26 @@ p{max-width:44em}
 </section>
 
 <section class="band" style="background:var(--panel)">
-<div class="wrap">
-<h2>Your decision: how to build the body</h2>
-<p>Forma exports one part. <code>add()</code> on parts that overlap runs a boolean. The result depends on where the parts intersect, so the vertex count changes with the proportions, and the output is all triangles.</p>
-<div class="opts">
-<div class="opt"><h3>1 · One skin made with booleans</h3><ul><li class="pro">One closed mesh for each body</li><li class="con">All triangles</li><li class="con">No shape key; match the bodies in Blender with Surface Deform</li></ul></div>
-<div class="opt rec"><span class="tag">Recommended</span><h3>2 · One piece for each segment</h3><ul><li class="pro">Quad lofts, each one watertight</li><li class="pro">Same vertex count and order: the shape key works</li><li class="con">Pieces overlap at the joints; you join them in Blender</li></ul></div>
-<div class="opt"><h3>3 · Skin made in Python</h3><ul><li class="pro">Meets every rule in the brief</li><li class="con">Forma only checks and exports the mesh, so it does little of the work</li></ul></div>
+<div class="wrap grid2">
+<div>
+<h2>Limits not met, and why</h2>
+<ul class="fixes">
+<li><span class="bad-t">Armpit +13.5 / +12 cm.</span> A small V-notch at the top of the shoulder (z ≈ 1.46 m male) is read as the armpit. The real armpit gap is about 3 cm too low.</li>
+<li><span class="bad-t">Waist +3 to +4 cm.</span> The refs disagree: the front waist is 7 cm higher than the side waist. One shape cannot match both.</li>
+<li><span class="bad-t">Side chest +4 cm (M), side hip −3 cm (F).</span> The chest depth curve is almost flat, so its peak moves easily. The hip curve has too few rings.</li>
+</ul>
+<p style="font-size:14px;color:var(--mute)">Every other landmark is within 2 cm. Full table and iteration history: <code>blockout/REPORT.md</code>.</p>
+</div>
+<div>
+<h2>Top 5 to fix by hand in Blender</h2>
+<ol class="fixes">
+<li>Bridge the arm cap into the chest at the shoulder, then lift the armpit about 3 cm.</li>
+<li>Join the overlapping pieces into one skin (Bridge Edge Loops) and delete the hidden end caps.</li>
+<li>Shape the crotch and the glutes; the pelvis bottom is a flat cap.</li>
+<li>Hands are mittens; their thickness is a guess. Add the thumb.</li>
+<li>Head: jaw-to-neck transition, box ears, n-gon cap on top.</li>
+</ol>
+<p style="font-size:14px;color:var(--mute)">Use the OBJ files to keep the quads; GLB holds triangles only. Both bodies have identical topology (856 + 124 vertices).</p>
 </div>
 </div>
 </section>
@@ -127,11 +162,48 @@ p{max-width:44em}
 <ul class="files">
 <li><code>blockout/tools/ref_measure.py</code>: masks, profiles, landmarks</li>
 <li><code>blockout/refs/measurements.json</code>, <code>refs/masks/</code>, <code>refs/measurements_debug.png</code></li>
-<li><code>blockout/NOTES.md</code>: Forma version, what it supports, the topology test</li>
+<li><code>blockout/forma/body.forma</code>, <code>head.forma</code>, <code>params_*.forma</code>: the parametric Forma scripts</li>
+<li><code>blockout/export/{male,female}_{body,head}.{glb,obj}</code>: the meshes</li>
+<li><code>blockout/previews/iter_01…12</code>, <code>previews/final</code>: overlays, Forma renders, metrics</li>
+<li><code>blockout/REPORT.md</code>, <code>NOTES.md</code>: results, history, Forma limits</li>
 </ul>
 </div>
 </section>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const box=document.getElementById("v3d"),msg=document.getElementById("vmsg");
+try{
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));box.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x0e3a32);
+const C=new THREE.PerspectiveCamera(30,1,0.05,50);C.position.set(0,1,4.2);
+const O=new THREE.OrbitControls(C,R.domElement);O.target.set(0,0.9,0);O.enableDamping=true;O.minDistance=1;O.maxDistance=8;
+S.add(new THREE.HemisphereLight(0xffffff,0x334a44,0.85));const L=new THREE.DirectionalLight(0xffffff,0.75);L.position.set(2,4,3);S.add(L);
+const grid=new THREE.GridHelper(2,10,0x5b8a7d,0x2c5a4f);S.add(grid);
+const mat=new THREE.MeshStandardMaterial({color:0xd8e4df,flatShading:true,roughness:0.8,metalness:0});
+let group=null,wire=false;const cache={};
+const load=u=>cache[u]||(cache[u]=fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}));
+async function show(sex){msg.textContent="Loading "+sex+"…";msg.hidden=false;
+ try{const parts=await load("img/"+sex+"_mesh.json");
+ if(group)S.remove(group);group=new THREE.Group();
+ parts.forEach(p=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p.pos,3));g.setIndex(p.idx);const ng=g.toNonIndexed();ng.computeVertexNormals();group.add(new THREE.Mesh(ng,mat))});
+ S.add(group);msg.hidden=true}
+ catch(e){msg.textContent="Could not load the model."}}
+function size(){const w=box.clientWidth,h=box.clientHeight;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(box);size();
+(function loop(){O.update();R.render(S,C);requestAnimationFrame(loop)})();
+const bm=document.getElementById("bm"),bf=document.getElementById("bf");
+bm.onclick=()=>{bm.setAttribute("aria-pressed","true");bf.setAttribute("aria-pressed","false");show("male")};
+bf.onclick=()=>{bf.setAttribute("aria-pressed","true");bm.setAttribute("aria-pressed","false");show("female")};
+document.getElementById("bfr").onclick=()=>{C.position.set(0,0.9,4.2);O.target.set(0,0.9,0)};
+document.getElementById("bsd").onclick=()=>{C.position.set(4.2,0.9,0);O.target.set(0,0.9,0)};
+const bw=document.getElementById("bwr");bw.onclick=()=>{wire=!wire;mat.wireframe=wire;bw.setAttribute("aria-pressed",String(wire))};
+show("male");
+}catch(e){msg.textContent="3D view is not available in this browser."}
+}
+</script>
 <script>
 {
 const lm=[["Top of head",1.799,1.679],["Chin (side view)",1.581,1.479],["Neck (mid)",1.561,1.454],["Neck base",1.541,1.426],["Shoulder",1.504,1.399],["Armpit",1.331,1.249],["Waist",1.181,1.126],["Hip",0.991,0.936],["Crotch",0.926,0.881],["Wrist",1.006,0.939],["Fingertip",0.819,0.769],["Knee",0.571,0.546],["Ankle",0.096,0.094]];

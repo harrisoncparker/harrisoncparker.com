@@ -11,6 +11,5 @@
 - `--draw` SVG blueprint: orthographic, auto-dimensioned, fixed 1200x900.
 - Export writes ONE part (last assigned or named). `add()` of overlapping parts runs a CSG boolean (triangulated output). It only appends without CSG when bounding boxes do not overlap.
 
-## Blocker: same topology male/female
-Test (same script, two parameter sets, loft torso + arm, `add` + `mirror(x, union=true)`): 56 verts vs 53 verts, 0 quads.
-CSG union output depends on where parts intersect, so Forma cannot guarantee identical vertex count/order for a joined body, and the joined result is all triangles.
+## Topology note
+CSG union output depends on where parts intersect, so a joined body cannot keep a fixed vertex order, and the union triangulates every face. The build therefore keeps one quad loft per segment (see REPORT.md).
