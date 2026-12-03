@@ -1,0 +1,148 @@
+<title>Forma Blockout Progress</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a progress check on a 3D blockout
+   IDEA a transit status board: line status first, then the stations (steps)
+   PICTURE swipeable gallery of the four measured reference views with landmark lines
+   COLOUR deep green ground for the top band, white below, lime-white signal, coral for blocked
+   TYPE Inter Tight 700 display + Inter
+   LAYOUT title + status across the top, gallery full width under it; phone stacks title, gallery, steps */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1513);--ink:light-dark(#121a18,#e8efec);--mute:light-dark(#4b5a56,#a7b6b1);--line:light-dark(#d9e2df,#24332f);--green:#00463c;--lime:#e6f5c8;--coral:light-dark(#d6452f,#ff6f59);--ok:light-dark(#0b7a4b,#5fd39a);--panel:light-dark(#f3f7f5,#13201d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--green);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2rem)}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,6vw,48px);max-width:16em}
+h2{font-size:24px;margin-bottom:12px}
+.lede{color:var(--lime);font-size:17px;max-width:40em;margin:12px 0 20px}
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:10px}
+.st{border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:12px 14px}
+.st b{display:block;font-size:15px}
+.st span{font-size:14px;color:#cfe3dc}
+.st.bad{background:#ff6f59;border-color:#ff6f59;color:#1b0c08}
+.st.bad span{color:#3a150d}
+.st.done b::before{content:"✓ ";color:#b8ec7a}
+.gal{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-top:22px}
+.gal figure{flex:0 0 min(78vw,300px);scroll-snap-align:start;margin:0;background:#f5f5f5;border-radius:10px;overflow:hidden}
+.gal img{display:block;width:100%;height:auto}
+.gal figcaption{background:var(--green);color:#fff;font-size:14px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.2)}
+.nav{display:flex;gap:8px;margin-top:6px}
+.nav button{min-height:44px;min-width:44px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:600 15px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.nav button:active{background:rgba(255,255,255,.15)}
+.hint{font-size:13px;color:#cfe3dc;align-self:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.bad-t{color:var(--coral);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.flag td{color:var(--coral)}
+tr.flag td:first-child::after{content:" ⚠"}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.opt h3{margin:0 0 6px;font-size:17px}
+.opt.rec{border:2px solid var(--ok)}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--ok);margin-bottom:4px}
+.pro{color:var(--ok)}.con{color:var(--coral)}
+.opt ul{padding-left:18px;margin:6px 0 0;font-size:15px}
+.refs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.refs{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}}
+.refs figure{margin:0}
+.refs img{border-radius:8px;border:1px solid var(--line);display:block}
+.refs figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+code{font-size:14px;overflow-wrap:anywhere}
+.files li{margin-bottom:4px}
+p{max-width:44em}
+</style>
+
+<section class="band top">
+<div class="wrap">
+<h1>Forma blockout: paused at the topology check</h1>
+<p class="lede">The references are measured. Modelling waits for your choice: in Forma, joined parts cannot have the same vertex order for the male and female bodies.</p>
+<div class="status">
+<div class="st done"><b>Setup</b><span>forma-3d 0.4.2 pinned, Python venv</span></div>
+<div class="st done"><b>Step 1: measure refs</b><span>Masks, 1 cm profiles, landmarks</span></div>
+<div class="st bad"><b>Same topology: blocked</b><span>A union changes the vertex count (56 vs 53 vertices)</span></div>
+<div class="st"><b>Steps 2–4</b><span>Not started: render, compare, loop</span></div>
+</div>
+<div class="gal" id="gal">
+<figure><img src="img/male_front.png" alt="Male front mask with landmark lines"><figcaption>Male front · 1.80 m</figcaption></figure>
+<figure><img src="img/male_side.png" alt="Male side mask with landmark lines"><figcaption>Male side</figcaption></figure>
+<figure><img src="img/female_front.png" alt="Female front mask with landmark lines"><figcaption>Female front · 1.68 m</figcaption></figure>
+<figure><img src="img/female_side.png" alt="Female side mask with landmark lines"><figcaption>Female side</figcaption></figure>
+</div>
+<div class="nav"><button id="prev" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button><span class="hint">Swipe or use the arrows. Lines show landmark height in metres.</span></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap grid2">
+<div>
+<h2>Measured landmarks (m)</h2>
+<div class="scroll"><table>
+<thead><tr><th>Landmark</th><th class="n">Male</th><th class="n">Female</th></tr></thead>
+<tbody id="lm"></tbody>
+</table></div>
+<p style="font-size:14px;color:var(--mute)">⚠ = looks wrong; to be fixed before modelling. Arm angle from vertical: male 26.1°, female 26.0°.</p>
+</div>
+<div>
+<h2>Widths and depths (m)</h2>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th class="n">M width</th><th class="n">F width</th><th class="n">M depth</th><th class="n">F depth</th></tr></thead>
+<tbody id="wd"></tbody>
+</table></div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap">
+<h2>Your decision: how to build the body</h2>
+<p>Forma exports one part. <code>add()</code> on parts that overlap runs a boolean. The result depends on where the parts intersect, so the vertex count changes with the proportions, and the output is all triangles.</p>
+<div class="opts">
+<div class="opt"><h3>1 · One skin made with booleans</h3><ul><li class="pro">One closed mesh for each body</li><li class="con">All triangles</li><li class="con">No shape key; match the bodies in Blender with Surface Deform</li></ul></div>
+<div class="opt rec"><span class="tag">Recommended</span><h3>2 · One piece for each segment</h3><ul><li class="pro">Quad lofts, each one watertight</li><li class="pro">Same vertex count and order: the shape key works</li><li class="con">Pieces overlap at the joints; you join them in Blender</li></ul></div>
+<div class="opt"><h3>3 · Skin made in Python</h3><ul><li class="pro">Meets every rule in the brief</li><li class="con">Forma only checks and exports the mesh, so it does little of the work</li></ul></div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Inputs and their use</h2>
+<div class="refs">
+<figure><img src="img/ref_sheet.jpg" alt="Grey bodysuit turnaround sheet"><figcaption><b>Main reference.</b> Cut into four views: <code>refs/ref_*.png</code></figcaption></figure>
+<figure><img src="img/style.jpg" alt="Clothed character lineup"><figcaption>Style target only. It has no side views, so I do not measure from it.</figcaption></figure>
+<figure><img src="img/topology.jpg" alt="Low poly mesh study screenshot"><figcaption>Topology guide for the edge loops (1103 tris).</figcaption></figure>
+</div>
+<h2 style="margin-top:28px">Files on branch <code>forma-blockout</code></h2>
+<ul class="files">
+<li><code>blockout/tools/ref_measure.py</code>: masks, profiles, landmarks</li>
+<li><code>blockout/refs/measurements.json</code>, <code>refs/masks/</code>, <code>refs/measurements_debug.png</code></li>
+<li><code>blockout/NOTES.md</code>: Forma version, what it supports, the topology test</li>
+</ul>
+</div>
+</section>
+
+<script>
+{
+const lm=[["Top of head",1.799,1.679],["Chin",1.639,1.501,1],["Neck",1.606,1.486],["Shoulder",1.504,1.399],["Armpit",1.331,1.249],["Waist",1.229,1.156,1],["Hip",0.954,0.901],["Crotch",0.926,0.881],["Wrist",0.881,0.821,1],["Fingertip",0.819,0.769],["Knee",0.571,0.546],["Ankle",0.149,0.144,1]];
+const wd=[["Head",.203,.188,.195,.18],["Neck",.100,.068,.087,.065],["Shoulder",.455,.365,null,null],["Chest",null,null,.198,.188],["Waist",.205,.16,.14,.135],["Hip",.305,.302,.177,.185],["Knee (leg)",.075,.075,.09,.085],["Ankle (leg)",.049,.041,.06,.055],["Foot length",null,null,.24,.223]];
+const f=v=>v==null?"–":v.toFixed(3);
+document.getElementById("lm").innerHTML=lm.map(r=>`<tr${r[3]?' class="flag"':''}><td>${r[0]}</td><td class="n">${f(r[1])}</td><td class="n">${f(r[2])}</td></tr>`).join("");
+document.getElementById("wd").innerHTML=wd.map(r=>`<tr><td>${r[0]}</td>${r.slice(1).map(v=>`<td class="n">${f(v)}</td>`).join("")}</tr>`).join("");
+const g=document.getElementById("gal");
+const step=d=>{const w=g.firstElementChild.getBoundingClientRect().width+12;g.scrollBy({left:d*w,behavior:"smooth"})};
+document.getElementById("prev").onclick=()=>step(-1);
+document.getElementById("next").onclick=()=>step(1);
+g.tabIndex=0;g.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)});
+}
+</script>
