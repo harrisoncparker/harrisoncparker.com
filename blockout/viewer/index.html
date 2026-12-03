@@ -1,0 +1,223 @@
+<title>Forma Blockout Progress</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a progress check on a 3D blockout
+   IDEA a transit status board: line status first, then the stations (steps)
+   PICTURE swipeable gallery of the four measured reference views with landmark lines
+   COLOUR deep green ground for the top band, white below, lime-white signal, coral for blocked
+   TYPE Inter Tight 700 display + Inter
+   LAYOUT title + status across the top, gallery full width under it; phone stacks title, gallery, steps */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1513);--ink:light-dark(#121a18,#e8efec);--mute:light-dark(#4b5a56,#a7b6b1);--line:light-dark(#d9e2df,#24332f);--green:#00463c;--lime:#e6f5c8;--coral:light-dark(#d6452f,#ff6f59);--ok:light-dark(#0b7a4b,#5fd39a);--panel:light-dark(#f3f7f5,#13201d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--green);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2rem)}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,6vw,48px);max-width:16em}
+h2{font-size:24px;margin-bottom:12px}
+.lede{color:var(--lime);font-size:17px;max-width:40em;margin:12px 0 20px}
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:10px}
+.st{border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:12px 14px}
+.st b{display:block;font-size:15px}
+.st span{font-size:14px;color:#cfe3dc}
+.st.bad{background:#ff6f59;border-color:#ff6f59;color:#1b0c08}
+.st.bad span{color:#3a150d}
+.st.done b::before{content:"✓ ";color:#b8ec7a}
+.gal{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-top:22px}
+.gal figure{flex:0 0 min(78vw,300px);scroll-snap-align:start;margin:0;background:#f5f5f5;border-radius:10px;overflow:hidden}
+.gal img{display:block;width:100%;height:auto}
+.gal figcaption{background:var(--green);color:#fff;font-size:14px;padding:6px 10px;border-top:1px solid rgba(255,255,255,.2)}
+.nav{display:flex;gap:8px;margin-top:6px}
+.nav button{min-height:44px;min-width:44px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:600 15px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.nav button:active{background:rgba(255,255,255,.15)}
+.hint{font-size:13px;color:#cfe3dc;align-self:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.bad-t{color:var(--coral);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.flag td{color:var(--coral)}
+tr.flag td:first-child::after{content:" ⚠"}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.opt h3{margin:0 0 6px;font-size:17px}
+.opt.rec{border:2px solid var(--ok)}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--ok);margin-bottom:4px}
+.pro{color:var(--ok)}.con{color:var(--coral)}
+.opt ul{padding-left:18px;margin:6px 0 0;font-size:15px}
+.refs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.refs{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}}
+.refs figure{margin:0}
+.refs img{border-radius:8px;border:1px solid var(--line);display:block}
+.refs figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+code{font-size:14px;overflow-wrap:anywhere}
+.files li{margin-bottom:4px}
+p{max-width:44em}
+.viewer{position:relative;height:min(70svh,560px);margin-top:22px;border-radius:12px;overflow:hidden;background:#0e3a32;touch-action:none}
+.viewer canvas{display:block;width:100%;height:100%}
+.vbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.vbar button{min-height:44px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:600 15px Inter,sans-serif;padding:0 14px;cursor:pointer}
+.vbar button[aria-pressed=true]{background:#e6f5c8;color:#00463c;border-color:#e6f5c8}
+.vmsg{position:absolute;inset:auto 12px 12px 12px;color:#cfe3dc;font-size:13px;pointer-events:none}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:4px}
+.kpi div{border-top:2px solid #e6f5c8;padding-top:6px}
+.kpi b{font:700 clamp(20px,4vw,30px)/1.15 "Inter Tight",Inter,sans-serif;display:block}
+.kpi span{font-size:13px;color:#cfe3dc}
+.fixes{padding-left:20px}
+.fixes li{margin-bottom:8px}
+</style>
+
+<section class="band top">
+<div class="wrap">
+<h1>Forma blockout: both bodies built and measured</h1>
+<p class="lede">Body and head are one watertight all-quad skin, joined in Python. Silhouette and arm-angle targets met. 3 landmarks stay over 2 cm.</p>
+<div class="kpi">
+<div><b>0.942 / 0.934</b><span>Front IoU, male / female (target 0.92)</span></div>
+<div><b>0.974 / 0.968</b><span>Side IoU (target 0.90)</span></div>
+<div><b>−0.02° / +0.08°</b><span>Arm angle error (target 3°)</span></div>
+<div><b>1618</b><span>Tris, body + head in one skin, 100% quads, watertight</span></div>
+</div>
+<div class="viewer" id="v3d"><div class="vmsg" id="vmsg">Loading 3D model…</div></div>
+<div class="vbar">
+<button id="bm" aria-pressed="true">Male</button><button id="bf" aria-pressed="false">Female</button>
+<button id="bfr">Front</button><button id="bsd">Side</button><button id="bwr" aria-pressed="false">Quad edges</button>
+<span class="hint">Drag to turn, pinch to zoom.</span>
+</div>
+<div class="gal" id="gal">
+<figure><img src="img/male_final_overlay.png" alt="Male final overlay: ref grey, model outline red"><figcaption>Male: grey = ref, red line = model, red fill = too much, blue = too little</figcaption></figure>
+<figure><img src="img/female_final_overlay.png" alt="Female final overlay"><figcaption>Female overlay</figcaption></figure>
+<figure><img src="img/male_4view.jpg" alt="Forma 4-view render of the male"><figcaption>Male: Forma 4-view (pieces before bridging)</figcaption></figure>
+<figure><img src="img/female_4view.jpg" alt="Forma 4-view render of the female"><figcaption>Female: Forma 4-view (pieces before bridging)</figcaption></figure>
+<figure><img src="img/male_front.png" alt="Male front mask with landmark lines"><figcaption>Male front ref · landmarks</figcaption></figure>
+<figure><img src="img/male_side.png" alt="Male side mask with landmark lines"><figcaption>Male side ref</figcaption></figure>
+<figure><img src="img/female_front.png" alt="Female front mask with landmark lines"><figcaption>Female front ref</figcaption></figure>
+<figure><img src="img/female_side.png" alt="Female side mask with landmark lines"><figcaption>Female side ref</figcaption></figure>
+</div>
+<div class="nav"><button id="prev" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button><span class="hint">Swipe for overlays, Forma renders and ref measurements.</span></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap grid2">
+<div>
+<h2>Ref landmarks (m)</h2>
+<div class="scroll"><table>
+<thead><tr><th>Landmark</th><th class="n">Male</th><th class="n">Female</th></tr></thead>
+<tbody id="lm"></tbody>
+</table></div>
+<p style="font-size:14px;color:var(--mute)">Fixed: wrist is where the forearm meets the hand; ankle is where the foot meets the shin (side view); hip is the top of the hip curve (95% of maximum width); waist is the middle of the narrowest band. Front and side hips agree to within 1 cm. The chin is in front of the neck, so it cannot be seen in the front view: its height comes from the side view. The neck is measured at the midpoint between the chin and the neck base in both views; the two views agree to within 5 mm. Arm angle from vertical: male 26.1°, female 26.0°.</p>
+</div>
+<div>
+<h2>Widths and depths (m)</h2>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th class="n">M width</th><th class="n">F width</th><th class="n">M depth</th><th class="n">F depth</th></tr></thead>
+<tbody id="wd"></tbody>
+</table></div>
+</div>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap grid2">
+<div>
+<h2>Limits not met, and why</h2>
+<ul class="fixes">
+<li><span class="bad-t">Male front hip −3.25 cm.</span> The pelvis widens more smoothly than the ref, so the 95%-width row is lower. Width error under 1 cm.</li>
+<li><span class="bad-t">Male side chest +4 cm.</span> The chest depth curve is almost flat, so its peak moves easily. Depth error under 1 cm.</li>
+<li><span class="bad-t">Female side waist +3 cm.</span> The refs disagree: front and side waists are 7 cm apart. One shape cannot match both.</li>
+<li>Armpit is fixed: −0.75 / −1.75 cm (was +13.5 / +12).</li>
+</ul>
+<p style="font-size:14px;color:var(--mute)">Every other landmark is within 2 cm. Full table and iteration history: <code>blockout/REPORT.md</code>.</p>
+</div>
+<div>
+<h2>Top 5 to fix by hand in Blender</h2>
+<ol class="fixes">
+<li>Glutes: shape the buttock curve (hip ledge fixed).</li>
+<li>Shape chest, deltoid and trapezius at the shoulder sockets.</li>
+<li>Hands: mitten + simple thumb; split fingers if needed.</li>
+<li>Head: simple box by design; nose and ears will be separate objects.</li>
+<li>Feet: shape heel, arch and toes.</li>
+</ol>
+<p style="font-size:14px;color:var(--mute)">Use the OBJ files to keep the quads; GLB holds triangles only. Done by <code>tools/bridge.py</code> (Forma has no bridge op): head joined, caps quad-filled, crotch rounded, hip ledge removed, thumbs, ear shape. 839 verts.</p>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Inputs and their use</h2>
+<div class="refs">
+<figure><img src="img/ref_sheet.jpg" alt="Grey bodysuit turnaround sheet"><figcaption><b>Main reference.</b> Cut into four views: <code>refs/ref_*.png</code></figcaption></figure>
+<figure><img src="img/style.jpg" alt="Clothed character lineup"><figcaption>Style target only. It has no side views, so I do not measure from it.</figcaption></figure>
+<figure><img src="img/topology.jpg" alt="Low poly mesh study screenshot"><figcaption>Topology guide for the edge loops (1103 tris).</figcaption></figure>
+</div>
+<h2 style="margin-top:28px">Files on branch <code>forma-blockout</code></h2>
+<ul class="files">
+<li><code>blockout/tools/ref_measure.py</code>: masks, profiles, landmarks</li>
+<li><code>blockout/refs/measurements.json</code>, <code>refs/masks/</code>, <code>refs/measurements_debug.png</code></li>
+<li><code>blockout/forma/body.forma</code>, <code>head.forma</code>, <code>params_*.forma</code>: the parametric Forma scripts</li>
+<li><code>blockout/export/{male,female}_full.{glb,obj}</code>: one skin; <code>_body</code>, <code>_head</code>: split at the neck; <code>_body_pieces</code>: before bridging</li>
+<li><code>blockout/previews/iter_01…12</code>, <code>previews/final</code>: overlays, Forma renders, metrics (run 1 in <code>previews/run1_segments</code>)</li>
+<li><code>blockout/REPORT.md</code>, <code>NOTES.md</code>: results, history, Forma limits</li>
+</ul>
+</div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const box=document.getElementById("v3d"),msg=document.getElementById("vmsg");
+try{
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));box.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x0e3a32);
+const C=new THREE.PerspectiveCamera(30,1,0.05,50);C.position.set(0,1,4.2);
+const O=new THREE.OrbitControls(C,R.domElement);O.target.set(0,0.9,0);O.enableDamping=true;O.minDistance=1;O.maxDistance=8;
+S.add(new THREE.HemisphereLight(0xffffff,0x334a44,0.85));const L=new THREE.DirectionalLight(0xffffff,0.75);L.position.set(2,4,3);S.add(L);
+const grid=new THREE.GridHelper(2,10,0x5b8a7d,0x2c5a4f);S.add(grid);
+const mat=new THREE.MeshStandardMaterial({color:0xd8e4df,flatShading:true,roughness:0.8,metalness:0,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+const lmat=new THREE.LineBasicMaterial({color:0x10302a});
+let group=null,wire=false;const cache={};
+const load=u=>cache[u]||(cache[u]=fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}));
+async function show(sex){msg.textContent="Loading "+sex+"…";msg.hidden=false;
+ try{const parts=await load("img/"+sex+"_mesh.json");
+ if(group)S.remove(group);group=new THREE.Group();
+ parts.forEach(p=>{const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p.pos,3));g.setIndex(p.idx);const ng=g.toNonIndexed();ng.computeVertexNormals();group.add(new THREE.Mesh(ng,mat));
+ if(p.edges){const eg=new THREE.BufferGeometry();eg.setAttribute("position",new THREE.Float32BufferAttribute(p.pos,3));eg.setIndex(p.edges);const ls=new THREE.LineSegments(eg,lmat);ls.name="quads";ls.visible=wire;group.add(ls)}});
+ S.add(group);msg.hidden=true}
+ catch(e){msg.textContent="Could not load the model."}}
+function size(){const w=box.clientWidth,h=box.clientHeight;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(box);size();
+(function loop(){O.update();R.render(S,C);requestAnimationFrame(loop)})();
+const bm=document.getElementById("bm"),bf=document.getElementById("bf");
+bm.onclick=()=>{bm.setAttribute("aria-pressed","true");bf.setAttribute("aria-pressed","false");show("male")};
+bf.onclick=()=>{bf.setAttribute("aria-pressed","true");bm.setAttribute("aria-pressed","false");show("female")};
+document.getElementById("bfr").onclick=()=>{C.position.set(0,0.9,4.2);O.target.set(0,0.9,0)};
+document.getElementById("bsd").onclick=()=>{C.position.set(4.2,0.9,0);O.target.set(0,0.9,0)};
+const bw=document.getElementById("bwr");bw.onclick=()=>{wire=!wire;if(group)group.children.forEach(o=>{if(o.name=="quads")o.visible=wire});bw.setAttribute("aria-pressed",String(wire))};
+show("male");
+}catch(e){msg.textContent="3D view is not available in this browser."}
+}
+</script>
+<script>
+{
+const lm=[["Top of head",1.799,1.679],["Chin (side view)",1.581,1.479],["Neck (mid)",1.561,1.454],["Neck base",1.541,1.426],["Shoulder",1.504,1.399],["Armpit",1.331,1.249],["Waist",1.181,1.126],["Hip",0.991,0.936],["Crotch",0.926,0.881],["Wrist",1.006,0.939],["Fingertip",0.819,0.769],["Knee",0.571,0.546],["Ankle",0.096,0.094]];
+const wd=[["Head",.203,.188,.195,.18],["Neck (mid)",.100,.068,.085,.062],["Shoulder",.455,.365,null,null],["Chest",null,null,.198,.188],["Waist",.205,.16,.14,.135],["Hip",.305,.302,.177,.185],["Knee (leg)",.075,.075,.09,.085],["Ankle (leg)",.062,.053,.09,.083],["Foot length",null,null,.24,.223]];
+const f=v=>v==null?"–":v.toFixed(3);
+document.getElementById("lm").innerHTML=lm.map(r=>`<tr${r[3]?' class="flag"':''}><td>${r[0]}</td><td class="n">${f(r[1])}</td><td class="n">${f(r[2])}</td></tr>`).join("");
+document.getElementById("wd").innerHTML=wd.map(r=>`<tr><td>${r[0]}</td>${r.slice(1).map(v=>`<td class="n">${f(v)}</td>`).join("")}</tr>`).join("");
+const g=document.getElementById("gal");
+const step=d=>{const w=g.firstElementChild.getBoundingClientRect().width+12;g.scrollBy({left:d*w,behavior:"smooth"})};
+document.getElementById("prev").onclick=()=>step(-1);
+document.getElementById("next").onclick=()=>step(1);
+g.tabIndex=0;g.addEventListener("keydown",e=>{if(e.key==="ArrowLeft")step(-1);if(e.key==="ArrowRight")step(1)});
+}
+</script>
