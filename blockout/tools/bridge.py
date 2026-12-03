@@ -1,20 +1,24 @@
-"""Join the per-segment Forma lofts into one closed quad skin by bridging edge loops.
+"""Join the per-segment Forma lofts into closed quad skins by bridging edge loops.
 
-Forma (0.4.2) has no bridge/weld operation, so this runs on the exported part OBJs.
+Forma (0.4.2) has no bridge/weld/fill operation, so this runs on the exported part OBJs.
 Every Forma loft is ring-major: vertex k*n+i is point i of ring k (rings in rising z).
 
-Joins (each bridge = one band of quads across the gap left at the joint):
+Body joins (each bridge = one band of quads across the gap left at the joint):
   pelvis top -> chest bottom, chest top -> neck bottom                     (12 -> 12)
-  pelvis bottom ring split by a crotch vertex into two 8-loops -> upper legs (8 -> 8)
+  pelvis bottom ring split by crotch vertices into two 8-loops -> upper legs (8 -> 8),
+      with one extra smoothed edge loop (Hermite curve) so the crotch is round, not flat
   upper leg -> lower leg -> foot (ankle ring)                                (8 -> 8)
   chest shoulder socket (4 quads removed at +-30 deg, rings C3-C5) -> upper arm (8 -> 8)
   upper arm -> forearm -> hand                                               (8 -> 8)
-Kept caps: neck top (the head is a separate mesh), hand tips, foot soles.
+Head: ear blocks are extruded from the head quad nearest the Forma ear box (same size).
+Full skin: neck top ring -> head ring D1 (under the jaw; ring D0 is dropped).
+Open ends (foot soles, hand tips, top of head, and the neck / head ends of the separate
+body / head meshes) are filled with quads ("ladder" fill), so there are no n-gons.
 
-Usage: .venv/bin/python tools/bridge.py <partsDir> <out_prefix>   -> <out_prefix>.obj / .glb + stats JSON
+Usage: .venv/bin/python tools/bridge.py <bodyPartsDir> <headPartsDir> <out_prefix>
+       -> <out_prefix>_{body,head,full}.obj/.glb + stats JSON
 """
 import json
-import math
 import os
 import sys
 from collections import defaultdict, deque
@@ -25,7 +29,7 @@ import trimesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from assemble import read_obj  # noqa: E402
 
-N = {"pelvis": 12, "chest": 12, "neck": 12}
+N = {"pelvis": 12, "chest": 12, "neck": 12, "head": 12}
 
 
 class Part:
@@ -53,6 +57,27 @@ class Part:
         d = np.abs((ang - deg % 360 + 180) % 360 - 180)
         return ids[int(np.argmin(d))]
 
+    def body_faces(self):
+        """loft faces without the two end caps (global ids)"""
+        return [[i + self.off for i in f] for f in self.F if not (len(f) == self.n and len(f) > 4)]
+
+
+def load(parts_dir, off=0):
+    parts, Vs = {}, []
+    for fn in sorted(os.listdir(parts_dir)):
+        if not fn.endswith(".obj"):
+            continue
+        name = fn[2:-4]
+        V, F = read_obj(os.path.join(parts_dir, fn))
+        if name.startswith("ear"):
+            parts[name] = V  # ear boxes: only their size and position are used
+            continue
+        key = name.rsplit("_", 1)[0] if name.endswith(("_l", "_r")) else name
+        parts[name] = Part(key, V, F, off)
+        Vs.append(V)
+        off += len(V)
+    return parts, np.concatenate(Vs)
+
 
 def best_match(VA, VB):
     """cyclic shift + direction mapping loop A onto loop B with the least squared distance (shape-normalised)."""
@@ -71,12 +96,163 @@ def best_match(VA, VB):
     return best[1]
 
 
-def bridge(V, faces, la, lb):
+def bridge(V, faces, la, lb, cuts=0, ta=None, tb=None):
+    """quad band(s) between loops la and lb. With cuts > 0, inner loops follow a cubic Hermite curve
+    with end tangents ta (leaving la) and tb (arriving at lb, per matched vertex). Returns the new V."""
     m = best_match(V[la], V[lb])
+    lb = [lb[j] for j in m]
+    loops = [list(la)]
+    if cuts:
+        A, B = V[la], V[lb]
+        L = np.linalg.norm(B - A, axis=1, keepdims=True)
+        TA = ta if ta is not None else B - A
+        TB = tb if tb is not None else B - A
+        TA = TA / np.maximum(np.linalg.norm(TA, axis=1, keepdims=True), 1e-9) * L
+        TB = TB / np.maximum(np.linalg.norm(TB, axis=1, keepdims=True), 1e-9) * L
+        for c in range(1, cuts + 1):
+            t = c / (cuts + 1)
+            h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
+            P = h00 * A + h10 * TA + h01 * B + h11 * TB
+            loops.append(list(range(len(V), len(V) + len(P))))
+            V = np.concatenate([V, P])
+    loops.append(lb)
     k = len(la)
-    for i in range(k):
-        j = (i + 1) % k
-        faces.append([la[i], la[j], lb[m[j]], lb[m[i]]])
+    for a, b in zip(loops, loops[1:]):
+        for i in range(k):
+            j = (i + 1) % k
+            faces.append([a[i], a[j], b[j], b[i]])
+    return V
+
+
+def ladder_fill(V, faces, loop):
+    """close an even loop with quads: a strip of rungs across its long axis (no n-gon, no centre pole)."""
+    n = len(loop)
+    assert n % 2 == 0 and n >= 4
+    P = V[loop] - V[loop].mean(0)
+    axis = np.linalg.svd(P, full_matrices=False)[2][0]
+    s = int(np.argmax(P @ axis))
+    r = lambda i: loop[(s + i) % n]  # noqa: E731
+    faces.append([r(0), r(1), r(2), r(-1)])
+    for k in range(2, n // 2):
+        faces.append([r(-k + 1), r(k), r(k + 1), r(-k)])
+
+
+def extrude_ear(V, faces, ear_box, head_ids):
+    """replace the head quad nearest the Forma ear box with a block of the box's size."""
+    lo, hi = ear_box.min(0), ear_box.max(0)
+    c = 0.5 * (lo + hi)
+    side = np.sign(c[0])
+    hs = set(head_ids)
+    cand = [fi for fi, f in enumerate(faces) if len(f) == 4 and set(f) <= hs and np.all(np.sign(V[f, 0]) == side)]
+    fi = min(cand, key=lambda i: np.linalg.norm(V[faces[i]].mean(0) - np.array([lo[0] if side > 0 else hi[0], c[1], c[2]])))
+    f = faces.pop(fi)
+    Q = V[f]
+    qc = Q.mean(0)
+    # outer face: same corner order, centred on the box, sized to the box (y, z), at the box's outer x
+    half = np.array([0, 0.5 * (hi[1] - lo[1]), 0.5 * (hi[2] - lo[2])])
+    xo = hi[0] if side > 0 else lo[0]
+    out = [[xo, c[1] + np.sign(q[1] - qc[1]) * half[1], c[2] + np.sign(q[2] - qc[2]) * half[2]] for q in Q]
+    base = len(V)
+    V = np.concatenate([V, np.array(out)])
+    o = list(range(base, base + 4))
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append([f[i], f[j], o[j], o[i]])
+    faces.append(o)
+    return V
+
+
+def body_faces(parts_dir):
+    """bridged body. Returns V, faces, neck_top_loop (left open)."""
+    parts, V = load(parts_dir)
+    faces = [f for p in parts.values() for f in p.body_faces()]
+
+    # chest shoulder sockets: remove the 4 quads between rings C3-C5 around +-x, bridge the arm into the hole
+    ch = parts["chest"]
+    for side, base in (("l", 0), ("r", 180)):
+        hole = {(r, d): ch.angle_index(r, base + d) for r in (3, 4, 5) for d in (-30, 0, 30)}
+        hs = set(hole.values())
+        faces = [f for f in faces if not (len(f) == 4 and set(f) <= hs)]
+        loop = [hole[(3, -30)], hole[(3, 0)], hole[(3, 30)], hole[(4, 30)], hole[(5, 30)], hole[(5, 0)], hole[(5, -30)], hole[(4, -30)]]
+        V = bridge(V, faces, loop, parts[f"upperarm_{side}"].ring(-1))
+
+    # crotch: two centre vertices (front-low, back-low) split the pelvis bottom ring into two 8-loops;
+    # the band to each thigh gets one extra edge loop on a smooth curve
+    pv = parts["pelvis"]
+    back, front = pv.angle_index(0, 90), pv.angle_index(0, 270)
+    ul = parts["upperleg_l"]
+    drop = 0.35 * (V[ul.ring(-1)][:, 2].mean() - V[pv.ring(0)][:, 2].mean())  # negative: below the ring
+    mid = 0.5 * (V[back] + V[front]) + np.array([0, 0, drop])
+    mi = len(V)
+    V = np.concatenate([V, mid[None]])
+    ring_ang = {d: pv.angle_index(0, d) for d in range(0, 360, 30)}
+    down = V[pv.ring(0)].mean(0) - V[pv.ring(1)].mean(0)
+    for s, angs in (("l", (270, 300, 330, 0, 30, 60, 90)), ("r", (90, 120, 150, 180, 210, 240, 270))):
+        loop = [ring_ang[d] for d in angs] + [mi]
+        # tangent leaving the pelvis: continue the pelvis side wall; at the crotch vertex: straight down
+        ta = np.array([V[i] - V[pv.ring(1)[pv.ring(0).index(i)]] if i in pv.ring(0) else down for i in loop])
+        leg = parts[f"upperleg_{s}"]
+        top, nxt = leg.ring(-1), leg.ring(-2)
+        m = best_match(V[loop], V[top])
+        tb = np.array([V[top[j]] - V[nxt[j]] for j in m]) * -1  # arriving at the thigh: along the thigh, downward
+        V = bridge(V, faces, loop, top, cuts=1, ta=ta, tb=tb)
+
+    # straight chains
+    V = bridge(V, faces, parts["pelvis"].ring(-1), parts["chest"].ring(0))
+    V = bridge(V, faces, parts["chest"].ring(-1), parts["neck"].ring(0))
+    for s in ("l", "r"):
+        V = bridge(V, faces, parts[f"upperleg_{s}"].ring(0), parts[f"lowerleg_{s}"].ring(-1))
+        V = bridge(V, faces, parts[f"lowerleg_{s}"].ring(0), parts[f"foot_{s}"].ring(-1))
+        V = bridge(V, faces, parts[f"upperarm_{s}"].ring(0), parts[f"forearm_{s}"].ring(-1))
+        V = bridge(V, faces, parts[f"forearm_{s}"].ring(0), parts[f"hand_{s}"].ring(-1))
+        ladder_fill(V, faces, parts[f"foot_{s}"].ring(0))  # sole
+        ladder_fill(V, faces, parts[f"hand_{s}"].ring(0))  # finger tips
+    return V, faces, parts["neck"].ring(-1)
+
+
+def head_faces(parts_dir, drop_d0=False):
+    """head with extruded ears and a filled top. Returns V, faces, bottom loop (left open).
+    drop_d0: leave out ring D0 (the small jaw cap ring), so the open loop is D1 (for the neck bridge)."""
+    parts, V = load(parts_dir)
+    hd = parts["head"]
+    d0 = set(hd.ring(0))
+    faces = hd.body_faces()
+    if drop_d0:
+        faces = [f for f in faces if not (set(f) & d0)]
+    ladder_fill(V, faces, hd.ring(-1))
+    ids = [i for k in range(hd.nr) for i in hd.ring(k)]
+    for e in ("ear_l", "ear_r"):
+        V = extrude_ear(V, faces, parts[e], ids)
+    return V, faces, hd.ring(1 if drop_d0 else 0)
+
+
+def compact(V, faces):
+    used = sorted({i for f in faces for i in f})
+    remap = {o: n for n, o in enumerate(used)}
+    return V[used], [[remap[i] for i in f] for f in faces]
+
+
+def skins(body_dir, head_dir):
+    """-> {"body": (V, F), "head": (V, F), "full": (V, F)}; each closed, oriented, compacted."""
+    out = {}
+    Vb, Fb, neck = body_faces(body_dir)
+    Fb2 = [list(f) for f in Fb]
+    ladder_fill(Vb, Fb2, neck)
+    out["body"] = compact(Vb, Fb2)
+    Vh, Fh, bot = head_faces(head_dir)
+    Fh2 = [list(f) for f in Fh]
+    ladder_fill(Vh, Fh2, bot)
+    out["head"] = compact(Vh, Fh2)
+    Vh, Fh, d1 = head_faces(head_dir, drop_d0=True)
+    o = len(Vb)
+    V = np.concatenate([Vb, Vh])
+    F = [list(f) for f in Fb] + [[i + o for i in f] for f in Fh]
+    d1 = [i + o for i in d1]
+    V = bridge(V, F, neck, d1)
+    out["full"] = compact(V, F)
+    for k, (V, F) in out.items():
+        orient(F, V)
+    return out
 
 
 def orient(faces, V):
@@ -114,74 +290,6 @@ def orient(faces, V):
     return abs(vol)
 
 
-def join(parts_dir):
-    parts, Vs, off = {}, [], 0
-    for fn in sorted(os.listdir(parts_dir)):
-        if not fn.endswith(".obj"):
-            continue
-        name = fn[2:-4]
-        V, F = read_obj(os.path.join(parts_dir, fn))
-        key = name.rsplit("_", 1)[0] if name.endswith(("_l", "_r")) else name
-        p = Part(key, V, F, off)
-        p.full = name
-        parts[name] = p
-        Vs.append(V)
-        off += len(V)
-    V = np.concatenate(Vs)
-    keep_caps = {("neck", "top"), ("hand_l", "bottom"), ("hand_r", "bottom"), ("foot_l", "bottom"), ("foot_r", "bottom")}
-    faces = []
-    for name, p in parts.items():
-        bot, top = set(p.ring(0)), set(p.ring(-1))
-        for f in p.F:
-            g = [i + p.off for i in f]
-            if len(g) == p.n and len(f) > 4:  # an end cap
-                end = "bottom" if set(g) == bot else "top"
-                if (name, end) not in keep_caps:
-                    continue
-            faces.append(g)
-    extra = []  # new vertices (crotch points)
-
-    # chest shoulder sockets: remove the 4 quads between rings C3-C5 around +-x, bridge the arm into the hole
-    ch = parts["chest"]
-    removed_centres = set()
-    for side, base in (("l", 0), ("r", 180)):
-        hole = {}
-        for r in (3, 4, 5):
-            for d in (-30, 0, 30):
-                hole[(r, d)] = ch.angle_index(r, base + d)
-        hs = set(hole.values())
-        faces = [f for f in faces if not (len(f) == 4 and set(f) <= hs)]
-        removed_centres.add(hole[(4, 0)])
-        loop = [hole[(3, -30)], hole[(3, 0)], hole[(3, 30)], hole[(4, 30)], hole[(5, 30)], hole[(5, 0)], hole[(5, -30)], hole[(4, -30)]]
-        bridge(V, faces, loop, parts[f"upperarm_{side}"].ring(-1))
-    # crotch: split the pelvis bottom ring with a centre vertex into two 8-loops
-    pv = parts["pelvis"]
-    back, front = pv.angle_index(0, 90), pv.angle_index(0, 270)
-    mid = len(V) + len(extra)
-    extra.append(0.5 * (V[back] + V[front]))
-    ring_ang = {d: pv.angle_index(0, d) for d in range(0, 360, 30)}
-    left = [ring_ang[d] for d in (270, 300, 330, 0, 30, 60, 90)] + [mid]
-    right = [ring_ang[d] for d in (90, 120, 150, 180, 210, 240, 270)] + [mid]
-    V = np.concatenate([V, np.array(extra)])
-    bridge(V, faces, left, parts["upperleg_l"].ring(-1))
-    bridge(V, faces, right, parts["upperleg_r"].ring(-1))
-    # straight chains
-    bridge(V, faces, parts["pelvis"].ring(-1), parts["chest"].ring(0))
-    bridge(V, faces, parts["chest"].ring(-1), parts["neck"].ring(0))
-    for s in ("l", "r"):
-        bridge(V, faces, parts[f"upperleg_{s}"].ring(0), parts[f"lowerleg_{s}"].ring(-1))
-        bridge(V, faces, parts[f"lowerleg_{s}"].ring(0), parts[f"foot_{s}"].ring(-1))
-        bridge(V, faces, parts[f"upperarm_{s}"].ring(0), parts[f"forearm_{s}"].ring(-1))
-        bridge(V, faces, parts[f"forearm_{s}"].ring(0), parts[f"hand_{s}"].ring(-1))
-    # drop orphan vertices (socket centres) and re-index
-    used = sorted({i for f in faces for i in f})
-    remap = {o: n for n, o in enumerate(used)}
-    V = V[used]
-    faces = [[remap[i] for i in f] for f in faces]
-    vol = orient(faces, V)
-    return V, faces, vol
-
-
 def check(V, faces):
     ec = defaultdict(int)
     for f in faces:
@@ -192,6 +300,7 @@ def check(V, faces):
     return {
         "verts": len(V), "faces": len(faces), "tris": len(tris),
         "quads": sum(len(f) == 4 for f in faces), "ngons": sum(len(f) > 4 for f in faces),
+        "triangles": sum(len(f) == 3 for f in faces),
         "quad_ratio": round(sum(len(f) == 4 for f in faces) / len(faces), 3),
         "boundary_edges": sum(1 for c in ec.values() if c == 1),
         "non_manifold_edges": sum(1 for c in ec.values() if c > 2),
@@ -201,7 +310,7 @@ def check(V, faces):
 
 
 def write(V, faces, out_prefix, name="body"):
-    lines = [f"# Forma blockout, bridged into one skin by tools/bridge.py. Z up, metres, faces -Y.", f"o {name}"]
+    lines = ["# Forma blockout, bridged into one skin by tools/bridge.py. Z up, metres, faces -Y.", f"o {name}"]
     lines += [f"v {x:.6f} {y:.6f} {z:.6f}" for x, y, z in V]
     lines += ["f " + " ".join(str(i + 1) for i in f) for f in faces]
     open(out_prefix + ".obj", "w").write("\n".join(lines) + "\n")
@@ -213,7 +322,9 @@ def write(V, faces, out_prefix, name="body"):
 
 
 if __name__ == "__main__":
-    V, F, _ = join(sys.argv[1])
-    st, _ = check(V, F)
-    write(V, F, sys.argv[2])
+    res = skins(sys.argv[1], sys.argv[2])
+    st = {}
+    for k, (V, F) in res.items():
+        st[k], _ = check(V, F)
+        write(V, F, f"{sys.argv[3]}_{k}", k)
     print(json.dumps(st, indent=1))

@@ -1,5 +1,5 @@
 """One iteration of the blockout loop for both bodies:
-derive params (+corrections) -> Forma build (body, head) -> assemble GLB/OBJ -> silhouettes ->
+derive params (+corrections) -> Forma build (body, head) -> bridge into skins (body, head, full) -> silhouettes of full ->
 compare -> previews/iter_NN/ -> update corrections from the measured error.
 
 Usage: .venv/bin/python tools/loop.py <iter_no> [--no-update] [--final]
@@ -16,7 +16,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import derive_params as DP  # noqa: E402
 from assemble import assemble  # noqa: E402
-from bridge import check as skin_check, join as skin_join, write as skin_write  # noqa: E402
+from bridge import check as skin_check, skins, write as skin_write  # noqa: E402
 from compare import compare  # noqa: E402
 from masklib import arm_samples, front_centre_width, leg_stats, side_edges  # noqa: E402
 from render_silhouette import silhouettes  # noqa: E402
@@ -155,19 +155,19 @@ def iteration(n, do_update=True, final=False):
         run(["node", "tools/build.mjs", pfile, "forma/head.forma", f"build/{sex}/head"])
         os.makedirs(os.path.join(ROOT, "export"), exist_ok=True)
         assemble(os.path.join(b, "body", "parts"), os.path.join(ROOT, "export", f"{sex}_body_pieces"))
-        V, Fc, _ = skin_join(os.path.join(b, "body", "parts"))
-        sb, _ = skin_check(V, Fc)
-        skin_write(V, Fc, os.path.join(ROOT, "export", f"{sex}_body"))
-        sh = assemble(os.path.join(b, "head", "parts"), os.path.join(ROOT, "export", f"{sex}_head"))
+        sk = {}
+        for k, (V, Fc) in skins(os.path.join(b, "body", "parts"), os.path.join(b, "head", "parts")).items():
+            sk[k], _ = skin_check(V, Fc)
+            skin_write(V, Fc, os.path.join(ROOT, "export", f"{sex}_{k}"), k)
+        sb, sh = sk["body"], sk["head"]
         ev = {}
         for part in ("body", "head"):
             ev.update(json.load(open(os.path.join(b, part, "eval.json")))["parts"])
         run(["node", "tools/preview.mjs", pfile, "forma/body.forma", "forma/head.forma", os.path.join(out, f"{sex}_forma_4view.png")])
-        fm, sm = silhouettes([os.path.join(ROOT, "export", f"{sex}_body.glb"), os.path.join(ROOT, "export", f"{sex}_head.glb")])
+        fm, sm = silhouettes([os.path.join(ROOT, "export", f"{sex}_full.glb")])
         met = compare(sex, fm, sm, out)
-        met["skin_check"] = sb
-        met["mesh"] = {"body": {k: sb[k] for k in ("verts", "faces", "tris", "quads", "ngons", "quad_ratio")},
-                       "head": {k: sh[k] for k in ("verts", "faces", "tris", "quads", "ngons", "quad_ratio")}}
+        met["skin_check"] = sk
+        met["mesh"] = {k: {x: v[x] for x in ("verts", "faces", "tris", "quads", "ngons", "quad_ratio")} for k, v in sk.items()}
         met["forma_eval"] = {"parts": len(ev), "all_watertight": all(v["watertight"] for v in ev.values()),
                              "non_manifold_edges": sum(v["non_manifold_edges"] for v in ev.values()),
                              "boundary_edges": sum(v["boundary_edges"] for v in ev.values()),
@@ -185,7 +185,7 @@ def iteration(n, do_update=True, final=False):
               "| front", {k: v and v["mean_cm"] for k, v in m["front"]["profile_err"].items()},
               "| side", {k: v and v["mean_cm"] for k, v in m["side"]["profile_err"].items()},
               "| maxLM", m["max_landmark_err_cm"], "| arm", m.get("arm_angle_err_deg"),
-              "| tris", m["mesh"]["body"]["tris"], m["mesh"]["head"]["tris"], "| NM", m["forma_eval"]["non_manifold_edges"], "| skin", m["skin_check"]["watertight"], m["skin_check"]["non_manifold_edges"], m["skin_check"]["components"])
+              "| tris", m["mesh"]["body"]["tris"], m["mesh"]["head"]["tris"], m["mesh"]["full"]["tris"], "| NM", m["forma_eval"]["non_manifold_edges"], "| skin", {k: (v["watertight"], v["non_manifold_edges"], v["components"]) for k, v in m["skin_check"].items()})
     return allm
 
 

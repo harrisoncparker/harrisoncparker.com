@@ -85,9 +85,9 @@ def derive(sex, corr=None):
     put("C5", sh - 0.005, 0.85 * xj * c.get("sock", 1.0), b * 0.85, y)
     b, y = sd(nb)
     put("C6", nb, 0.5 * fw(nb) * 1.2, b * 1.05, y)
-    # neck (12 points, so it bridges straight onto the chest top ring)
+    # neck (12 points, so it bridges straight onto the chest top ring and, under the jaw, onto head ring D1)
     for R, z, zq in (("N0", nb + 0.015, nb + 0.015), ("N1", 0.5 * (nb + chin), 0.5 * (nb + chin)),
-                     ("N2", chin + 0.02, chin - 0.005)):
+                     ("N2", chin - 0.015, chin - 0.02)):
         b, y = sd(zq)
         put(R, z, 0.5 * fw(zq), b, y)
 

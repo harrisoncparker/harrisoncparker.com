@@ -16,20 +16,24 @@ Low-poly blockout base meshes (male 1.80 m, female 1.68 m) built with Forma from
   - removes the end caps at the joints;
   - bridges each gap with one band of quads (best cyclic match of the two rings): pelvis→chest→neck, upper leg→lower leg→foot, upper arm→forearm→hand;
   - shoulder sockets: removes 4 chest quads at ±X (rings C3–C5) and bridges the 8-vertex hole to the top of the upper arm;
-  - crotch: adds one centre vertex that splits the pelvis bottom ring into two 8-vertex loops, one for each thigh;
+  - crotch: adds one centre vertex (dropped below the pelvis ring) that splits the pelvis bottom ring into two 8-vertex loops. Each thigh band gets one extra edge loop on a smooth (Hermite) curve, so the crotch is round, not flat;
+  - head: bridges the neck top ring (under the jaw) to head ring D1; ring D0 (the small jaw cap) is dropped;
+  - ears: the head quad nearest each Forma ear box is extruded to the box's size;
+  - fills every open end (foot soles, hand tips, top of head) with a quad "ladder" fill: no n-gons;
   - makes the winding consistent and outward.
-- The head stays a separate mesh (its neck cap is kept closed).
+- Three skins per sex: `{sex}_full` (body + head, one closed skin, the main result), plus `{sex}_body` and `{sex}_head` (split at the neck, each closed with a quad fill).
 - Male and female are separate models (no shared mesh, no shape keys needed). They happen to have the same topology because they use the same script.
 
 ## Mesh stats (final, each sex)
 | Mesh | Verts | Faces | Tris | Quads | N-gons | Limit |
 |---|---|---|---|---|---|---|
-| body (one skin) | 719 | 705 | 1434 | 700 (99.3%) | 5 (neck top, hand tips, foot soles) | ≤ 2500 tris ✓ |
-| head | 124 | 110 | 236 | 108 (98.2%) | 2 (loft end caps) | ≤ 800 tris ✓ |
+| full | 839 | 837 | 1674 | 837 (100%) | 0 | ≤ 3300 tris (body + head limits) ✓ |
+| body | 735 | 733 | 1466 | 733 (100%) | 0 | ≤ 2500 tris ✓ |
+| head | 116 | 114 | 228 | 114 (100%) | 0 | ≤ 800 tris ✓ |
 
-Skin check on the bridged body (both sexes, `metrics.json` → `skin_check`): watertight ✓, 0 boundary edges, 0 non-manifold edges, winding consistent, 1 component, positive volume (male 0.03643 m³, female 0.02867 m³).
+Skin check (all 3 skins, both sexes, `metrics.json` → `skin_check`): watertight ✓, 0 boundary edges, 0 non-manifold edges, 0 triangles, 0 n-gons, winding consistent, 1 component.
 - Forma eval (strict, every part, every run): all parts watertight, 0 non-manifold edges.
-- Edge loops at the joints (rings + bridge band): shoulder UA0–UA1 + C3–C5; elbow UA3–UA4 + FA0–FA1; wrist FA4–FA5 + H0–H1; hip P0 + UL5–UL4; knee UL4–UL5 + LL0–LL1; ankle LL5–LL6 + F3. At least 3 everywhere ✓.
+- Edge loops at the joints (rings + bridge band): shoulder UA0–UA1 + C3–C5; elbow UA3–UA4 + FA0–FA1; wrist FA4–FA5 + H0–H1; hip P0 + smoothed loop + UL5–UL4; knee UL4–UL5 + LL0–LL1; ankle LL5–LL6 + F3; neck N1–N2 + D1–D2. At least 3 everywhere ✓.
 - Flat shading: the GLBs carry no normals and no UVs. glTF holds triangles only; use the **OBJ** files to keep the quads.
 
 ## Final metrics (`previews/final/`)
@@ -105,12 +109,13 @@ What changed:
 - **01–04**: front IoU went down (0.928 → 0.909 male). Cause: the deltoid width rule measured the outline at the bridge band, not at the arm, so it grew the upper arm by 26%.
 - **05**: deltoid rule moved to the height of the first arm ring (UA0); `top` and `sock` reset. IoU recovers.
 - **09–12**: per-ring arm-width corrections oscillated (0.53–1.64×) near the elbow, where the ring outlines overlap. This made spiky elbows.
-- **final**: arm-width rule changed to one shared factor per segment (median of the rings); the oscillating per-ring arm corrections removed (backup in `previews/iter_12/`). Render without update. Front IoU 0.930 → 0.944 (male), 0.932 → 0.939 (female).
+- **final** (render 13): arm-width rule changed to one shared factor per segment (median of the rings); the oscillating per-ring arm corrections removed (backup in `previews/iter_12/`). Render without update. Front IoU 0.930 → 0.944 (male), 0.932 → 0.939 (female).
+
+- **final** (render 14): head joined to the neck, quad cap fills, ear extrusion, round crotch. Silhouettes use the full skin. Same corrections, no update.
 
 ## Topology check
-- Both bodies: 719 verts, 705 faces, same face list. Both heads: 124 verts.
-- 5 n-gons on the body (99.3% quads). 0 triangles except inside the n-gon caps.
-- The crotch centre vertex has valence 4 on each side; the shoulder sockets give two 5-pole vertices per side at the socket corners.
+- Full skin: 839 verts, 837 faces, all quads. Male and female have the same face list (same script); they are still separate models.
+- Poles: the crotch centre vertex (valence 4 on each side), two 5-poles per shoulder socket corner, and the ends of each ladder fill.
 
 ## Forma limits found (logged, not worked around inside Forma)
 - No bridge or weld operation. The joints are bridged in Python (`tools/bridge.py`).
@@ -118,20 +123,22 @@ What changed:
 - The WASM build cannot `load()` files. The Forma 4-view preview is therefore made by unioning the parts inside Forma; when a union fails strict mode it is rolled back and that part is left out of the preview only (often one hand).
 - The 4-view preview is orthographic but each view frames itself; no camera or scale control. Not used for measuring.
 - Forma's GLB exporter adds UVs, so the GLBs here are written with trimesh instead.
-- Loft end caps are n-gons. After bridging only 5 stay on the body (neck top under the head, 2 hand tips, 2 foot soles) and 2 on the head.
+- Loft end caps are n-gons. `tools/bridge.py` removes them or fills the open loops with quads, so the exports have no n-gons.
 - The Forma 4-view shows the separate pieces with gaps at the joints, because the bridging happens after Forma.
 
 ## Top 5 things to fix by hand in Blender
-1. **Crotch and glutes:** the crotch is one centre vertex with flat bands to each thigh. Shape the crotch and the buttock curve; male hip is 3 cm low.
+1. **Hip shelf and glutes:** the pelvis bottom ring is wider than the thighs, so there is a small horizontal shelf at the hip. Shape the buttock curve; male hip is 3 cm low.
 2. **Chest and shoulder:** the socket band is a straight bridge. Shape the pecs, the deltoid and the trapezius; male chest depth peak is 4 cm high.
-3. **Hands:** mitten lofts with an n-gon tip. Thickness is a guess (4.5 cm, scaled for the female). Add the thumb.
-4. **Head:** separate mesh. Merge it to the neck (delete the neck cap, bridge), shape the jaw, replace the box ears, grid-fill the top cap.
-5. **N-gon caps:** grid-fill the foot soles and hand tips; check the foot shape (it is a block).
+3. **Hands:** mitten lofts with a quad-filled tip. Thickness is a guess (4.5 cm, scaled for the female). Add the thumb.
+4. **Head:** shape the jaw and the face planes; the ears are extruded blocks (size and place from the ref).
+5. **Feet:** block feet with a flat sole. Shape the heel, the arch and the toes.
+
+Done automatically (were hand fixes before): head joined to the neck, n-gon caps filled with quads, crotch rounded.
 
 ## Files
 - `forma/body.forma`, `forma/head.forma`, `forma/params_{male,female}.forma`, `forma/corrections_{male,female}.json`
 - `tools/`: `ref_measure.py`, `masklib.py`, `gen_forma.py`, `derive_params.py`, `build.mjs`, `preview.mjs`, `assemble.py`, `bridge.py`, `render_silhouette.py`, `compare.py`, `loop.py`
 - `refs/measurements.json`, `refs/masks/`, `refs/measurements_debug.png`
-- `export/{male,female}_body.{glb,obj}` (bridged skin), `export/{male,female}_body_pieces.{glb,obj}` (Forma pieces with gaps), `export/{male,female}_head.{glb,obj}`
+- `export/{male,female}_full.{glb,obj}` (body + head, one skin), `export/{male,female}_{body,head}.{glb,obj}` (split at the neck), `export/{male,female}_body_pieces.{glb,obj}` (Forma pieces with gaps)
 - `previews/iter_01` … `iter_12`, `previews/final` (overlays: ref grey, model outline red, too much red fill, too little blue fill; Forma 4-view; metrics.json)
 - `previews/run1_segments/`: run 1 archive

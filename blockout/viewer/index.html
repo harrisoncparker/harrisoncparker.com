@@ -78,12 +78,12 @@ p{max-width:44em}
 <section class="band top">
 <div class="wrap">
 <h1>Forma blockout: both bodies built and measured</h1>
-<p class="lede">Run 2: segments with gaps, bridged into one watertight skin. Silhouette and arm-angle targets met. 3 landmarks stay over 2 cm.</p>
+<p class="lede">Body and head are one watertight all-quad skin, joined in Python. Silhouette and arm-angle targets met. 3 landmarks stay over 2 cm.</p>
 <div class="kpi">
 <div><b>0.944 / 0.939</b><span>Front IoU, male / female (target 0.92)</span></div>
-<div><b>0.975 / 0.968</b><span>Side IoU (target 0.90)</span></div>
+<div><b>0.974 / 0.968</b><span>Side IoU (target 0.90)</span></div>
 <div><b>−0.02° / +0.08°</b><span>Arm angle error (target 3°)</span></div>
-<div><b>1434 + 236</b><span>Tris body + head, 99% quads, watertight, 0 non-manifold</span></div>
+<div><b>1674</b><span>Tris, body + head in one skin, 100% quads, watertight</span></div>
 </div>
 <div class="viewer" id="v3d"><div class="vmsg" id="vmsg">Loading 3D model…</div></div>
 <div class="vbar">
@@ -140,13 +140,13 @@ p{max-width:44em}
 <div>
 <h2>Top 5 to fix by hand in Blender</h2>
 <ol class="fixes">
-<li>Shape the crotch and glutes (one centre vertex, flat bands).</li>
+<li>Hip shelf and glutes: shape the buttock curve.</li>
 <li>Shape chest, deltoid and trapezius at the shoulder sockets.</li>
 <li>Hands are mittens; thickness is a guess. Add the thumb.</li>
-<li>Head is separate: bridge it to the neck, shape the jaw, replace the box ears.</li>
-<li>Grid-fill the n-gon caps (foot soles, hand tips).</li>
+<li>Head: shape the jaw and face planes; the ears are blocks.</li>
+<li>Feet: shape heel, arch and toes.</li>
 </ol>
-<p style="font-size:14px;color:var(--mute)">Use the OBJ files to keep the quads; GLB holds triangles only. Body: 719 verts, one skin, joined by <code>tools/bridge.py</code> (Forma has no bridge op).</p>
+<p style="font-size:14px;color:var(--mute)">Use the OBJ files to keep the quads; GLB holds triangles only. Done by <code>tools/bridge.py</code> (Forma has no bridge op): head joined, caps quad-filled, crotch rounded. 839 verts.</p>
 </div>
 </div>
 </section>
@@ -164,7 +164,7 @@ p{max-width:44em}
 <li><code>blockout/tools/ref_measure.py</code>: masks, profiles, landmarks</li>
 <li><code>blockout/refs/measurements.json</code>, <code>refs/masks/</code>, <code>refs/measurements_debug.png</code></li>
 <li><code>blockout/forma/body.forma</code>, <code>head.forma</code>, <code>params_*.forma</code>: the parametric Forma scripts</li>
-<li><code>blockout/export/{male,female}_{body,head}.{glb,obj}</code>: the meshes (<code>_body_pieces</code> = before bridging)</li>
+<li><code>blockout/export/{male,female}_full.{glb,obj}</code>: one skin; <code>_body</code>, <code>_head</code>: split at the neck; <code>_body_pieces</code>: before bridging</li>
 <li><code>blockout/previews/iter_01…12</code>, <code>previews/final</code>: overlays, Forma renders, metrics (run 1 in <code>previews/run1_segments</code>)</li>
 <li><code>blockout/REPORT.md</code>, <code>NOTES.md</code>: results, history, Forma limits</li>
 </ul>
