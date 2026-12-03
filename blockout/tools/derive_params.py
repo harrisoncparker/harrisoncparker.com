@@ -69,8 +69,9 @@ def derive(sex, corr=None):
 
     # pelvis (bottom -> top). P0 is the crotch ring: tools/bridge.py splits it into two leg loops.
     torso("P0", cr, zw=cr + 0.01, zd=cr + 0.01)
-    torso("P1", cr + 0.03)
-    torso("P2", 0.5 * (cr + hip))
+    # P1, P2 evenly spaced between crotch and hip (were 3 mm apart in z -> a ledge at the hip)
+    torso("P1", cr + 0.33 * (hip - cr))
+    torso("P2", cr + 0.67 * (hip - cr))
     torso("P3", hip)
     torso("P4", 0.5 * (hip + waist))
     torso("P5", waist - 0.015)

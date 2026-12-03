@@ -10,7 +10,8 @@ Body joins (each bridge = one band of quads across the gap left at the joint):
   upper leg -> lower leg -> foot (ankle ring)                                (8 -> 8)
   chest shoulder socket (4 quads removed at +-30 deg, rings C3-C5) -> upper arm (8 -> 8)
   upper arm -> forearm -> hand                                               (8 -> 8)
-Head: ear blocks are extruded from the head quad nearest the Forma ear box (same size).
+Head: ears are extruded in 2 steps from the head quad nearest the Forma ear box (root at box size, outer ring
+smaller and tilted back). Hands: a 2-segment thumb is extruded from the front-inner quad between rings H1 and H2.
 Full skin: neck top ring -> head ring D1 (under the jaw; ring D0 is dropped).
 Open ends (foot soles, hand tips, top of head, and the neck / head ends of the separate
 body / head meshes) are filled with quads ("ladder" fill), so there are no n-gons.
@@ -58,6 +59,152 @@ class Part:
         return ids[int(np.argmin(d))]
 
     def body_faces(self):
+        """loft faces without the two end caps (global ids)"""
+        return [[i + self.off for i in f] for f in self.F if not (len(f) == self.n and len(f) > 4)]
+
+
+def load(parts_dir, off=0):
+    parts, Vs = {}, []
+    for fn in sorted(os.listdir(parts_dir)):
+        if not fn.endswith(".obj"):
+            continue
+        name = fn[2:-4]
+        V, F = read_obj(os.path.join(parts_dir, fn))
+        if name.startswith("ear"):
+            parts[name] = V  # ear boxes: only their size and position are used
+            continue
+        key = name.rsplit("_", 1)[0] if name.endswith(("_l", "_r")) else name
+        parts[name] = Part(key, V, F, off)
+        Vs.append(V)
+        off += len(V)
+    return parts, np.concatenate(Vs)
+
+
+def best_match(VA, VB):
+    """cyclic shift + direction mapping loop A onto loop B with the least squared distance (shape-normalised)."""
+    def norm(P):
+        P = P - P.mean(0)
+        return P / (np.sqrt((P ** 2).sum(1).mean()) or 1)
+    A, B = norm(VA), norm(VB)
+    k = len(A)
+    best = None
+    for d in (1, -1):
+        for s in range(k):
+            idx = [(s + d * i) % k for i in range(k)]
+            cost = ((A - B[idx]) ** 2).sum()
+            if best is None or cost < best[0]:
+                best = (cost, idx)
+    return best[1]
+
+
+def bridge(V, faces, la, lb, cuts=0, ta=None, tb=None):
+    """quad band(s) between loops la and lb. With cuts > 0, inner loops follow a cubic Hermite curve
+    with end tangents ta (leaving la) and tb (arriving at lb, per matched vertex). Returns the new V."""
+    m = best_match(V[la], V[lb])
+    lb = [lb[j] for j in m]
+    loops = [list(la)]
+    if cuts:
+        A, B = V[la], V[lb]
+        L = np.linalg.norm(B - A, axis=1, keepdims=True)
+        TA = ta if ta is not None else B - A
+        TB = tb if tb is not None else B - A
+        TA = TA / np.maximum(np.linalg.norm(TA, axis=1, keepdims=True), 1e-9) * L
+        TB = TB / np.maximum(np.linalg.norm(TB, axis=1, keepdims=True), 1e-9) * L
+        for c in range(1, cuts + 1):
+            t = c / (cuts + 1)
+            h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
+            P = h00 * A + h10 * TA + h01 * B + h11 * TB
+            loops.append(list(range(len(V), len(V) + len(P))))
+            V = np.concatenate([V, P])
+    loops.append(lb)
+    k = len(la)
+    for a, b in zip(loops, loops[1:]):
+        for i in range(k):
+            j = (i + 1) % k
+            faces.append([a[i], a[j], b[j], b[i]])
+    return V
+
+
+def ladder_fill(V, faces, loop):
+    """close an even loop with quads: a strip of rungs across its long axis (no n-gon, no centre pole)."""
+    n = len(loop)
+    assert n % 2 == 0 and n >= 4
+    P = V[loop] - V[loop].mean(0)
+    axis = np.linalg.svd(P, full_matrices=False)[2][0]
+    s = int(np.argmax(P @ axis))
+    r = lambda i: loop[(s + i) % n]  # noqa: E731
+    faces.append([r(0), r(1), r(2), r(-1)])
+    for k in range(2, n // 2):
+        faces.append([r(-k + 1), r(k), r(k + 1), r(-k)])
+
+
+def extrude(V, faces, fi, rings):
+    """replace quad faces[fi] with a tube through the given rings (each 4 points, same corner order),
+    capped by the last ring. Returns the new V."""
+    f = faces.pop(fi)
+    prev = list(f)
+    for R in rings:
+        o = list(range(len(V), len(V) + 4))
+        V = np.concatenate([V, np.asarray(R, float)])
+        for i in range(4):
+            j = (i + 1) % 4
+            faces.append([prev[i], prev[j], o[j], o[i]])
+        prev = o
+    faces.append(prev)
+    return V
+
+
+def face_index(faces, verts):
+    vs = set(verts)
+    return next(i for i, f in enumerate(faces) if set(f) == vs)
+
+
+def extrude_ear(V, faces, ear_box, head_ids):
+    """replace the head quad nearest the Forma ear box with a 2-step ear: a root ring the size of the
+    box, then a smaller outer ring tilted back and up (the ear leans back from the head)."""
+    lo, hi = ear_box.min(0), ear_box.max(0)
+    c = 0.5 * (lo + hi)
+    side = np.sign(c[0])
+    hs = set(head_ids)
+    cand = [fi for fi, f in enumerate(faces) if len(f) == 4 and set(f) <= hs and np.all(np.sign(V[f, 0]) == side)]
+    inner_x, outer_x = (lo[0], hi[0]) if side > 0 else (hi[0], lo[0])
+    fi = min(cand, key=lambda i: np.linalg.norm(V[faces[i]].mean(0) - np.array([inner_x, c[1], c[2]])))
+    Q = V[faces[fi]]
+    qc = Q.mean(0)
+    sy, sz = np.sign(Q[:, 1] - qc[1]), np.sign(Q[:, 2] - qc[2])
+    w, h = hi[1] - lo[1], hi[2] - lo[2]
+
+    def ring(x, cy, cz, hw, hh):
+        return np.stack([np.full(4, x), cy + sy * hw, cz + sz * hh], 1)
+    r1 = ring(inner_x + 0.45 * (outer_x - inner_x), c[1] + 0.05 * w, c[2], 0.5 * w, 0.5 * h)
+    r2 = ring(outer_x, c[1] + 0.2 * w, c[2] + 0.05 * h, 0.38 * w, 0.42 * h)
+    return extrude(V, faces, fi, [r1, r2])
+
+
+def add_thumb(V, faces, hand):
+    """extrude a 2-segment thumb from the hand quad between rings H1 and H2 on the front-inner side.
+    hand: the hand Part (rings bottom -> top = tip -> wrist). Thumb size scales with the hand length."""
+    tip_c, wrist_c = V[hand.ring(0)].mean(0), V[hand.ring(-1)].mean(0)
+    down = (tip_c - wrist_c) / np.linalg.norm(tip_c - wrist_c)
+    side = np.sign(wrist_c[0])
+    want = np.array([-0.6 * side, -1.0, 0.0]); want /= np.linalg.norm(want)
+    a, b = hand.ring(-3), hand.ring(-2)  # H2, H1
+    n = len(a)
+    ctr = 0.5 * (V[a].mean(0) + V[b].mean(0))
+    i = max(range(n), key=lambda i: np.dot(0.25 * (V[a[i]] + V[a[(i + 1) % n]] + V[b[i]] + V[b[(i + 1) % n]]) - ctr, want))
+    quad = [a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]]
+    fi = face_index(faces, quad)
+    Q = V[quad]
+    qc = Q.mean(0)
+    out = qc - ctr; out /= np.linalg.norm(out)
+    d = out + 1.1 * down; d /= np.linalg.norm(d)
+    k = np.linalg.norm(tip_c - wrist_c) / 0.18
+    r1 = qc + (Q - qc) * 0.8 + d * 0.028 * k
+    r2 = qc + (Q - qc) * 0.55 + d * 0.055 * k + down * 0.01 * k
+    return extrude(V, faces, fi, [r1, r2])
+
+
+def body_faces(self):
         """loft faces without the two end caps (global ids)"""
         return [[i + self.off for i in f] for f in self.F if not (len(f) == self.n and len(f) > 4)]
 
@@ -207,6 +354,7 @@ def body_faces(parts_dir):
         V = bridge(V, faces, parts[f"forearm_{s}"].ring(0), parts[f"hand_{s}"].ring(-1))
         ladder_fill(V, faces, parts[f"foot_{s}"].ring(0))  # sole
         ladder_fill(V, faces, parts[f"hand_{s}"].ring(0))  # finger tips
+        V = add_thumb(V, faces, parts[f"hand_{s}"])
     return V, faces, parts["neck"].ring(-1)
 
 
