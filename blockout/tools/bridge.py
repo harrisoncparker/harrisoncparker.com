@@ -12,7 +12,7 @@ Body joins (each bridge = one band of quads across the gap left at the joint):
   upper arm -> forearm -> hand                                               (8 -> 8)
 Head: ears are extruded in 2 steps from the head quad nearest the Forma ear box (root at box size, outer ring
 smaller and tilted back). Hands: a 2-segment thumb is extruded from the front-inner quad between rings H1 and H2.
-Full skin: neck top ring -> head ring D1 (under the jaw; ring D0 is dropped).
+Full skin: neck top ring (under the jaw) -> head bottom ring D0.
 Open ends (foot soles, hand tips, top of head, and the neck / head ends of the separate
 body / head meshes) are filled with quads ("ladder" fill), so there are no n-gons.
 
@@ -368,9 +368,9 @@ def head_faces(parts_dir, drop_d0=False):
     if drop_d0:
         faces = [f for f in faces if not (set(f) & d0)]
     ladder_fill(V, faces, hd.ring(-1))
-    ids = [i for k in range(hd.nr) for i in hd.ring(k)]
-    for e in ("ear_l", "ear_r"):
-        V = extrude_ear(V, faces, parts[e], ids)
+    for e in ("ear_l", "ear_r"):  # only if the head script still has ear boxes
+        if e in parts:
+            V = extrude_ear(V, faces, parts[e], [i for k in range(hd.nr) for i in hd.ring(k)])
     return V, faces, hd.ring(1 if drop_d0 else 0)
 
 
@@ -391,7 +391,7 @@ def skins(body_dir, head_dir):
     Fh2 = [list(f) for f in Fh]
     ladder_fill(Vh, Fh2, bot)
     out["head"] = compact(Vh, Fh2)
-    Vh, Fh, d1 = head_faces(head_dir, drop_d0=True)
+    Vh, Fh, d1 = head_faces(head_dir)
     o = len(Vb)
     V = np.concatenate([Vb, Vh])
     F = [list(f) for f in Fb] + [[i + o for i in f] for f in Fh]

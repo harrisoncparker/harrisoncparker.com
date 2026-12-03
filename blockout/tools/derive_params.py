@@ -86,7 +86,7 @@ def derive(sex, corr=None):
     put("C5", sh - 0.005, 0.85 * xj * c.get("sock", 1.0), b * 0.85, y)
     b, y = sd(nb)
     put("C6", nb, 0.5 * fw(nb) * 1.2, b * 1.05, y)
-    # neck (12 points, so it bridges straight onto the chest top ring and, under the jaw, onto head ring D1)
+    # neck (12 points, so it bridges straight onto the chest top ring and, under the jaw, onto head ring D0)
     for R, z, zq in (("N0", nb + 0.015, nb + 0.015), ("N1", 0.5 * (nb + chin), 0.5 * (nb + chin)),
                      ("N2", chin - 0.015, chin - 0.02)):
         b, y = sd(zq)
@@ -181,26 +181,23 @@ def derive(sex, corr=None):
     _, arm_y = sd(ap)
     arm_y += c.get("y", 0.0)
 
-    # head: front widths capped at the skull width so the ears stay separate blocks
+    # head: a simple box. Width = skull width (ears and nose left out: they will be separate objects).
+    # Front = a flat face plane at the forehead (so the nose does not push it out), back = the side outline.
     hh = top - chin
     cap = max(fw(z) for z in np.arange(top - 0.08, top - 0.03, 0.005))
-    for R, t, k in (("D0", -0.005, 0.0), ("D1", 0.02, 0.0), ("D2", 0.25, 0.0), ("D3", 0.45, 0.0), ("D4", 0.6, 0.0),
-                    ("D5", 0.75, 0.0), ("D6", 0.87, 0.0), ("D7", 0.95, 0.0), ("D8", 0.995, 0.0)):
-        z = chin + t * hh
-        zq = min(max(z, chin + 0.005), top - 0.004)
-        b, y = sd(zq)
-        a = 0.5 * min(fw(zq), cap)
-        if R == "D0":
-            a, b = 0.35 * a, 0.5 * b
-            y = sd(chin + 0.01)[1] - 0.25 * b
-        put(R, z, a, b, y)
-    ear_rows = [z for z in np.arange(chin, top, 0.005) if fw(z) > cap + 0.015]
-    ear = dict(z=float(np.mean(ear_rows)), h=float(ear_rows[-1] - ear_rows[0] + 0.01),
-               x=float(0.5 * max(fw(z) for z in ear_rows) - 0.012), t=0.024, w=0.05 * H / 1.80,
-               y=float(sd(np.mean(ear_rows))[1] + 0.12 * sd(np.mean(ear_rows))[0]))
+    def edges(z):
+        b, y = sd(z)
+        return y - b, y + b  # front (-Y), back
+    face = edges(chin + 0.75 * hh)[0]
+    back = max(edges(z)[1] for z in np.arange(chin + 0.3 * hh, chin + 0.92 * hh, 0.005))
+    a0, b0, y0 = 0.5 * cap, 0.5 * (back - face), 0.5 * (back + face)
+    # D1-D3: one box; D0 / D4: the same box scaled 0.8 about its centre (chamfered jaw and top).
+    # Same centre for all rings, so every side quad is planar.
+    for R, t, k in (("D0", 0.0, 0.8), ("D1", 0.3, 1.0), ("D2", 0.65, 1.0), ("D3", 0.92, 1.0), ("D4", 1.0, 0.8)):
+        put(R, chin + t * hh - (0.004 if R == "D4" else 0.0), a0 * k, b0 * k, y0)
     return dict(rings=rings, arm=dict(x=xj, y=arm_y, z=zj, rot=theta_deg, s_w=s_w, s_e=s_e, s_tip=s_tip),
                 hand=dict(x=wx, y=arm_y, z=wz, rot=hand_deg, len=hl),
-                ear=ear, landmarks=dict(knee=knee, ankle=ank, chin=chin, neck_base=nb))
+                landmarks=dict(knee=knee, ankle=ank, chin=chin, neck_base=nb))
 
 
 def write_params(sex, P, path):
@@ -215,9 +212,7 @@ def write_params(sex, P, path):
     L.append(f"arm_x = {a['x']:.5f}\narm_y = {a['y']:.5f}\narm_z = {a['z']:.5f}")
     h = P["hand"]
     L.append(f"hand_rot = {-h['rot']:.4f}\nhand_x = {h['x']:.5f}\nhand_y = {h['y']:.5f}\nhand_z = {h['z']:.5f}")
-    e = P["ear"]
-    for k in ("x", "y", "z", "h", "w", "t"):
-        L.append(f"ear_{k} = {e[k]:.5f}")
+
     open(path, "w").write("\n".join(L) + "\n")
 
 

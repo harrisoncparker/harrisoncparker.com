@@ -115,6 +115,8 @@ What changed:
 
 - **15–17, final** (render 18): pelvis rings P1/P2 spaced evenly between crotch and hip (they were 3 mm apart, which made a ledge), their corrections reset, 3 loop iterations. Ears extruded in 2 steps (tilted back); 2-segment thumb on each hand. Front IoU 0.950 / 0.944.
 
+- **final** (render 19): head changed to a simple box (5 rectangular rings, chamfered jaw and top, 58 quads). No ears or nose: they will be separate objects. The head is no longer fitted to the outline (head profile error ~2.5 cm front, by design). Front IoU 0.942 / 0.934, side 0.955 / 0.946.
+
 ## Topology check
 - Full skin: 839 verts, 837 faces, all quads. Male and female have the same face list (same script); they are still separate models.
 - Poles: the crotch centre vertex (valence 4 on each side), two 5-poles per shoulder socket corner, and the ends of each ladder fill.
@@ -132,7 +134,7 @@ What changed:
 1. **Glutes:** shape the buttock curve and the gluteal fold (the hip ledge is fixed).
 2. **Chest and shoulder:** the socket band is a straight bridge. Shape the pecs, the deltoid and the trapezius; male chest depth peak is 4 cm high.
 3. **Hands:** mitten with a simple 2-segment thumb. Thickness is a guess. Split the fingers if needed.
-4. **Head:** shape the jaw and the face planes; ears are simple 2-step extrusions.
+4. **Head:** simple box by design. Nose and ears will be separate objects.
 5. **Feet:** block feet with a flat sole. Shape the heel, the arch and the toes.
 
 Done automatically (were hand fixes before): head joined to the neck, n-gon caps filled with quads, crotch rounded, hip ledge removed, thumbs, ear shape.

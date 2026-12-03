@@ -76,9 +76,7 @@ def update(sex, corr, P, fm, sm, rf, rs):
             side_fix(name, z)
         elif name in ("F1", "F2"):
             side_fix(name, z)
-        elif name.startswith("D") and name not in ("D0", "D8"):
-            cap = P.get("head_cap")
-            side_fix(name, z)
+        # head (D*): a fixed simple box by design, not fitted to the outline
     # arms: refit the centre line on both masks; correct angle and joint x, and the ring widths
     A = P["arm"]
     meas = json.load(open(os.path.join(ROOT, "refs", "measurements.json")))[sex]["front"]["landmarks"]
