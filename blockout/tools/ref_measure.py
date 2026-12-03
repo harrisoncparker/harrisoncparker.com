@@ -104,7 +104,7 @@ def x_of_col(c):
     return (c + 0.5) / PPM - CANVAS_W_M / 2
 
 
-def front_analysis(m, Hm):
+def front_analysis(m, Hm, chin_z):
     H, W = m.shape
     cc = W // 2
     rows = {}
@@ -127,17 +127,18 @@ def front_analysis(m, Hm):
     # head width max in top 13%
     head_rows = [r for r in rows if z_of_row(r) > 0.87 * Hm]
     head_w = max(width(info[r]["centre"]) for r in head_rows if info[r]["centre"])
-    # neck: min centre width in 0.80..0.90 H
-    neck_rows = [r for r in rows if 0.78 * Hm < z_of_row(r) < 0.90 * Hm and info[r]["centre"]]
-    neck_r = min(neck_rows, key=lambda r: width(info[r]["centre"]))
+    # chin: the chin sits in front of the neck, so the front silhouette cannot show it.
+    # Take the chin height from the side view (passed in as chin_z).
+    chin_r = row_of_z(chin_z)
+    # neck base: below the chin, first row where the width flares > 15% above the narrowest neck width
+    band = [r for r in range(chin_r, row_of_z(chin_z - 0.06 * Hm)) if r in info and info[r]["centre"]]
+    nmin = min(width(info[r]["centre"]) for r in band)
+    nb_r = next(r for r in range(chin_r, H) if r in info and info[r]["centre"]
+                and r > min(band, key=lambda r: width(info[r]["centre"])) - 1
+                and width(info[r]["centre"]) > 1.15 * nmin)
+    # neck: midpoint between chin and neck base (same definition as the side view)
+    neck_r = (chin_r + nb_r) // 2
     neck_w = width(info[neck_r]["centre"])
-    # chin: going down from top, after head max-width row, first row with centre width < neck + 0.35*(head-neck)
-    hmax_r = max(head_rows, key=lambda r: width(info[r]["centre"]) if info[r]["centre"] else 0)
-    chin_r = hmax_r
-    for r in range(hmax_r, neck_r + 1):
-        if info[r]["centre"] and width(info[r]["centre"]) < neck_w + 0.35 * (head_w - neck_w):
-            chin_r = r
-            break
     # shoulder: first row below neck where centre width > 2.4 * neck width
     sh_r = neck_r
     for r in range(neck_r, H):
@@ -239,7 +240,7 @@ def front_analysis(m, Hm):
     leg_profile = [[round(z_of_row(r), 3), round(w, 4)] for r, w in sorted(leg_w.items())][::4]
 
     lm = {
-        "top_of_head": z_of_row(top_r), "chin": z_of_row(chin_r), "neck": z_of_row(neck_r),
+        "top_of_head": z_of_row(top_r), "chin": z_of_row(chin_r), "neck": z_of_row(neck_r), "neck_base": z_of_row(nb_r),
         "shoulder": z_of_row(sh_r), "armpit": z_of_row(ap_r), "waist": z_of_row(waist_r),
         "hip": z_of_row(hip_r), "crotch": z_of_row(cr_r), "knee": z_of_row(knee_r),
         "ankle": z_of_row(ank_r), "wrist": z_of_row(wr_r), "fingertip": z_of_row(fing_r),
@@ -276,8 +277,31 @@ def side_analysis(m, Hm):
                             round(x_of_col(s[0]), 4), round(x_of_col(s[1]), 4)])
         else:
             profile.append([round(zc, 2), 0.0, 0.0, 0.0])
-    # neck: min depth 0.80..0.90H
-    nk = min((p for p in profile if 0.80 * Hm < p[0] < 0.90 * Hm), key=lambda p: p[1])
+    # Per-row edges in the head/neck band. Facing: the side the nose/chin sticks out to.
+    def edges(r):
+        c = [s for s in info.get(r, []) if s[0] <= cc <= s[1]]
+        return (x_of_col(c[0][0]), x_of_col(c[0][1])) if c else None
+    hb = [edges(r) for r in range(row_of_z(0.95 * Hm), row_of_z(0.88 * Hm)) if edges(r)]
+    facing = 1 if np.mean([abs(e[1]) for e in hb]) > np.mean([abs(e[0]) for e in hb]) else -1
+    def fr(r):  # front edge, + = forward
+        e = edges(r); return facing * (e[1] if facing > 0 else e[0])
+    def bk(r):  # back edge, more negative = further back
+        e = edges(r); return facing * (e[0] if facing > 0 else e[1])
+    rows = [r for r in range(row_of_z(0.93 * Hm), row_of_z(0.82 * Hm)) if edges(r) and edges(r + 1)]
+    # chin: largest step back of the front edge going down (chin -> throat)
+    chin_r = max(rows, key=lambda r: fr(r) - fr(r + 1))
+    chin_z = z_of_row(chin_r)
+    below = [r for r in range(chin_r + 2, row_of_z(chin_z - 0.10 * Hm)) if edges(r)]
+    # neck base, front: first row after the throat minimum where the front edge moves forward > 4 mm
+    fmin_r = min(below, key=fr)
+    nb_front = next(r for r in below if r > fmin_r and fr(r) > fr(fmin_r) + 0.004)
+    # neck base, back: first row where the back edge moves back > 5 mm from its value at the chin
+    b0 = bk(chin_r + 2)
+    nb_back = next(r for r in below if bk(r) < b0 - 0.005)
+    nb_r = (nb_front + nb_back) // 2
+    neck_r = (chin_r + nb_r) // 2
+    e = edges(neck_r)
+    nk = (z_of_row(neck_r), e[1] - e[0])
     ank = min((p for p in profile if 0.04 * Hm < p[0] < 0.11 * Hm), key=lambda p: p[1])
     head = max((p for p in profile if p[0] > 0.87 * Hm), key=lambda p: p[1])
     chest = max((p for p in profile if 0.68 * Hm < p[0] < 0.78 * Hm), key=lambda p: p[1])
@@ -285,7 +309,7 @@ def side_analysis(m, Hm):
     hip = max((p for p in profile if 0.45 * Hm < p[0] < 0.56 * Hm), key=lambda p: p[1])
     knee = min((p for p in profile if 0.22 * Hm < p[0] < 0.34 * Hm), key=lambda p: p[1])
     foot_len = profile[2][1]
-    lm = {"top_of_head": z_of_row(top_r), "neck": nk[0], "ankle": ank[0], "knee": knee[0],
+    lm = {"top_of_head": z_of_row(top_r), "chin": chin_z, "neck": nk[0], "neck_base": z_of_row(nb_r), "ankle": ank[0], "knee": knee[0],
           "waist": waist[0], "hip": hip[0], "chest": chest[0]}
     depths = {"head": head[1], "neck": nk[1], "chest": chest[1], "waist": waist[1], "hip": hip[1],
               "knee": knee[1], "ankle": ank[1], "foot_length": foot_len}
@@ -300,7 +324,7 @@ def main():
     for sex in ("male", "female"):
         Hm = HEIGHT[sex]
         out[sex] = {"height": Hm}
-        for view in ("front", "side"):
+        for view in ("side", "front"):
             img = Image.open(os.path.join(REFS, f"ref_{sex}_{view}.png"))
             m = make_mask(img)
             Image.fromarray((m * 255).astype(np.uint8)).save(os.path.join(MASKS, f"{sex}_{view}_raw.png"))
@@ -325,8 +349,8 @@ def main():
             nm, scale = normalise(m, Hm, cx)
             Image.fromarray((nm * 255).astype(np.uint8)).save(os.path.join(MASKS, f"{sex}_{view}.png"))
             if view == "front":
-                lm, widths, extra, prof, legp = front_analysis(nm, Hm)
-                out[sex]["front"] = {"landmarks": lm, "widths": widths, **extra,
+                lm, widths, extra, prof, legp = front_analysis(nm, Hm, out[sex]["side"]["landmarks"]["chin"])
+                out[sex]["front"] = {"landmarks": lm, "widths": widths, **extra, "chin_source": "side view",
                                      "src_px_per_m": float((ys[-1] - ys[0] + 1) / Hm),
                                      "profile_width": prof, "leg_width_profile": legp}
             else:
@@ -337,6 +361,7 @@ def main():
             dbg_tiles.append((sex, view, nm, out[sex][view]["landmarks"]))
     with open(os.path.join(REFS, "measurements.json"), "w") as f:
         json.dump(out, f, indent=1, default=float)
+    dbg_tiles.sort(key=lambda t: (t[0] != "male", t[1] != "front"))
     draw_debug(dbg_tiles)
     print(json.dumps({s: {v: out[s][v]["landmarks"] for v in ("front", "side")} for s in ("male", "female")},
                      indent=1, default=lambda x: round(float(x), 3)))
@@ -346,7 +371,7 @@ def main():
 def draw_debug(tiles):
     H, W = canvas_shape()
     sheet = Image.new("RGB", (W * len(tiles), H + 30), (255, 255, 255))
-    colors = {"top_of_head": (230, 0, 0), "chin": (255, 120, 0), "neck": (200, 160, 0),
+    colors = {"top_of_head": (230, 0, 0), "chin": (255, 120, 0), "neck": (200, 160, 0), "neck_base": (90, 90, 0),
               "shoulder": (0, 160, 0), "armpit": (0, 120, 200), "waist": (120, 0, 200),
               "hip": (200, 0, 150), "crotch": (0, 0, 0), "knee": (0, 150, 150), "ankle": (150, 80, 0),
               "wrist": (255, 0, 255), "fingertip": (0, 200, 255), "chest": (0, 90, 0)}
