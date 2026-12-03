@@ -16,6 +16,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import derive_params as DP  # noqa: E402
 from assemble import assemble  # noqa: E402
+from bridge import check as skin_check, join as skin_join, write as skin_write  # noqa: E402
 from compare import compare  # noqa: E402
 from masklib import arm_samples, front_centre_width, leg_stats, side_edges  # noqa: E402
 from render_silhouette import silhouettes  # noqa: E402
@@ -57,17 +58,17 @@ def update(sex, corr, P, fm, sm, rf, rs):
         if "z" not in v:
             continue
         z = v["z"]
-        if name[0] in "PC" and name not in ("P0", "C4", "C5", "C6", "C7"):
+        if name[0] in "PC" and name not in ("P0", "C4", "C5", "C6"):
             w0, w1 = front_centre_width(rf, z), front_centre_width(fm, z)
             # skip rows where the model arm is still merged with the torso (width would include the arm)
             if w1 > 0.01 and w0 > 0.01 and w1 < 1.3 * w0:
                 mul(name, "a", w0 / w1)
             side_fix(name, z)
-        elif name in ("C4", "C5", "C6", "C7", "N1", "N2"):
+        elif name in ("C4", "C5", "C6", "N0", "N1"):
             side_fix(name, z)
-            if name in ("N1", "N2"):
+            if name in ("N0", "N1"):
                 mul(name, "a", front_centre_width(rf, z) / max(front_centre_width(fm, z), 1e-3))
-        elif name.startswith(("UL", "LL")) and name not in ("UL0", "LL8"):
+        elif name.startswith(("UL", "LL")) and name not in ("LL6",):
             a0, x0 = leg_stats(rf, z); a1, x1 = leg_stats(fm, z)
             if a1 > 0.005 and a0 > 0.005:
                 mul(name, "a", a0 / a1)
@@ -98,7 +99,16 @@ def update(sex, corr, P, fm, sm, rf, rs):
             return 0.5 * (x_of_col(cols[-1]) - x_of_col(cols[0])) if len(cols) else 0.0
         zs = meas["shoulder"] - 0.04
         er, em = half_extent(rf, zs), half_extent(fm, zs)
-        c["top"] = clamp(c.get("top", 1.0) * clamp((er - A["x"]) / max(em - A["x"], 0.01), 0.85, 1.18) ** DAMP, 0.5, 1.5)
+        # deltoid: outline half-width at the height of the first arm ring (UA0) drives its size
+        zu = A["z"] - R["UA0"]["s"] * np.cos(np.radians(A["rot"]))
+        er, em = half_extent(rf, zu), half_extent(fm, zu)
+        if em > 0.01:
+            c["top"] = clamp(c.get("top", 1.0) * clamp((er - A["x"]) / max(em - A["x"], 0.01), 0.9, 1.1) ** DAMP, 0.6, 1.4)
+        # shoulder slope: outline half-width just under the shoulder line drives the chest socket rings
+        z2 = meas["shoulder"] - 0.03
+        e2r, e2m = half_extent(rf, z2), half_extent(fm, z2)
+        if e2m > 0.01:
+            c["sock"] = clamp(c.get("sock", 1.0) * clamp(e2r / e2m, 0.9, 1.1) ** DAMP, 0.7, 1.4)
         # armpit gap: if the model's arm meets the torso lower than the ref, slim the top of the upper arm
         from ref_measure import side_analysis, front_analysis
         try:
@@ -110,13 +120,22 @@ def update(sex, corr, P, fm, sm, rf, rs):
         except Exception:
             pass
         cos_t = np.cos(np.radians(A["rot"]))
-        for name, v in R.items():
-            if "s" in v and name[:2] in ("UA", "FA") and name not in ("UA0", "UA1"):
-                z = A["z"] - v["s"] * cos_t
-                r = min(pr, key=lambda p: abs(p[0] - z)); m = min(pm, key=lambda p: abs(p[0] - z))
-                if abs(r[0] - z) < 0.01 and abs(m[0] - z) < 0.01 and m[2] > 0.005:
-                    mul(name, "a", r[2] / m[2])
-                    mul(name, "b", r[2] / m[2])
+        # one shared width factor per arm segment (rings near the elbow are too close and tilted to
+        # correct one by one: their outline rows overlap and per-ring factors oscillated in run 2)
+        for seg in ("UA", "FA"):
+            rat = []
+            for name, v in R.items():
+                if "s" in v and name.startswith(seg) and name not in ("UA0", "UA1"):
+                    z = A["z"] - v["s"] * cos_t
+                    r = min(pr, key=lambda p: abs(p[0] - z)); m = min(pm, key=lambda p: abs(p[0] - z))
+                    if abs(r[0] - z) < 0.01 and abs(m[0] - z) < 0.01 and m[2] > 0.005:
+                        rat.append(r[2] / m[2])
+            if rat:
+                f = float(np.median(rat))
+                for name, v in R.items():
+                    if "s" in v and name.startswith(seg) and name not in ("UA0", "UA1"):
+                        mul(name, "a", f)
+                        mul(name, "b", f)
     return corr
 
 
@@ -135,7 +154,10 @@ def iteration(n, do_update=True, final=False):
         run(["node", "tools/build.mjs", pfile, "forma/body.forma", f"build/{sex}/body"])
         run(["node", "tools/build.mjs", pfile, "forma/head.forma", f"build/{sex}/head"])
         os.makedirs(os.path.join(ROOT, "export"), exist_ok=True)
-        sb = assemble(os.path.join(b, "body", "parts"), os.path.join(ROOT, "export", f"{sex}_body"))
+        assemble(os.path.join(b, "body", "parts"), os.path.join(ROOT, "export", f"{sex}_body_pieces"))
+        V, Fc, _ = skin_join(os.path.join(b, "body", "parts"))
+        sb, _ = skin_check(V, Fc)
+        skin_write(V, Fc, os.path.join(ROOT, "export", f"{sex}_body"))
         sh = assemble(os.path.join(b, "head", "parts"), os.path.join(ROOT, "export", f"{sex}_head"))
         ev = {}
         for part in ("body", "head"):
@@ -143,6 +165,7 @@ def iteration(n, do_update=True, final=False):
         run(["node", "tools/preview.mjs", pfile, "forma/body.forma", "forma/head.forma", os.path.join(out, f"{sex}_forma_4view.png")])
         fm, sm = silhouettes([os.path.join(ROOT, "export", f"{sex}_body.glb"), os.path.join(ROOT, "export", f"{sex}_head.glb")])
         met = compare(sex, fm, sm, out)
+        met["skin_check"] = sb
         met["mesh"] = {"body": {k: sb[k] for k in ("verts", "faces", "tris", "quads", "ngons", "quad_ratio")},
                        "head": {k: sh[k] for k in ("verts", "faces", "tris", "quads", "ngons", "quad_ratio")}}
         met["forma_eval"] = {"parts": len(ev), "all_watertight": all(v["watertight"] for v in ev.values()),
@@ -162,7 +185,7 @@ def iteration(n, do_update=True, final=False):
               "| front", {k: v and v["mean_cm"] for k, v in m["front"]["profile_err"].items()},
               "| side", {k: v and v["mean_cm"] for k, v in m["side"]["profile_err"].items()},
               "| maxLM", m["max_landmark_err_cm"], "| arm", m.get("arm_angle_err_deg"),
-              "| tris", m["mesh"]["body"]["tris"], m["mesh"]["head"]["tris"], "| NM", m["forma_eval"]["non_manifold_edges"])
+              "| tris", m["mesh"]["body"]["tris"], m["mesh"]["head"]["tris"], "| NM", m["forma_eval"]["non_manifold_edges"], "| skin", m["skin_check"]["watertight"], m["skin_check"]["non_manifold_edges"], m["skin_check"]["components"])
     return allm
 
 

@@ -19,14 +19,14 @@ LIMB_PTS = 8
 HEAD_PTS = 12
 
 PELVIS = [f"P{i}" for i in range(6)]
-CHEST = [f"C{i}" for i in range(8)]
-NECK = [f"N{i}" for i in range(4)]
-UPLEG = [f"UL{i}" for i in range(8)]
-LOLEG = [f"LL{i}" for i in range(9)]
+CHEST = [f"C{i}" for i in range(7)]
+NECK = [f"N{i}" for i in range(3)]
+UPLEG = [f"UL{i}" for i in range(6)]
+LOLEG = [f"LL{i}" for i in range(7)]
 FOOT = [f"F{i}" for i in range(4)]
-UPARM = [f"UA{i}" for i in range(7)]
-FOREARM = [f"FA{i}" for i in range(7)]
-HAND = [f"H{i}" for i in range(6)]
+UPARM = [f"UA{i}" for i in range(5)]
+FOREARM = [f"FA{i}" for i in range(6)]
+HAND = [f"H{i}" for i in range(5)]
 HEAD = [f"D{i}" for i in range(9)]
 
 
@@ -70,7 +70,7 @@ def body():
     L.append("# Z up, faces -Y, metres. Left side built at +X, right side = mirror(x).")
     L.append("p_pelvis = " + loft(PELVIS, TORSO_PTS, xkey=False))
     L.append("p_chest = " + loft(CHEST, TORSO_PTS, xkey=False))
-    L.append("p_neck = " + loft(NECK, LIMB_PTS, xkey=False))
+    L.append("p_neck = " + loft(NECK, TORSO_PTS, xkey=False))
     L.append("p_upperleg_l = " + loft(UPLEG[::-1], LIMB_PTS))
     L.append("p_upperleg_r = p_upperleg_l | mirror(x, union=false)")
     L.append("p_lowerleg_l = " + loft(LOLEG[::-1], LIMB_PTS))

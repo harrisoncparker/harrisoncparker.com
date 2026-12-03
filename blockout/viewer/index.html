@@ -78,12 +78,12 @@ p{max-width:44em}
 <section class="band top">
 <div class="wrap">
 <h1>Forma blockout: both bodies built and measured</h1>
-<p class="lede">12 loop iterations. The silhouette targets and the arm angle are met. One landmark target is not met: a small notch at the shoulder reads as the armpit.</p>
+<p class="lede">Run 2: segments with gaps, bridged into one watertight skin. Silhouette and arm-angle targets met. 3 landmarks stay over 2 cm.</p>
 <div class="kpi">
-<div><b>0.934 / 0.930</b><span>Front IoU, male / female (target 0.92)</span></div>
-<div><b>0.971 / 0.966</b><span>Side IoU (target 0.90)</span></div>
-<div><b>−2.5° / −1.4°</b><span>Arm angle error (target 3°)</span></div>
-<div><b>1652 + 236</b><span>Tris body + head, 96% quads, 0 non-manifold</span></div>
+<div><b>0.944 / 0.939</b><span>Front IoU, male / female (target 0.92)</span></div>
+<div><b>0.975 / 0.968</b><span>Side IoU (target 0.90)</span></div>
+<div><b>−0.02° / +0.08°</b><span>Arm angle error (target 3°)</span></div>
+<div><b>1434 + 236</b><span>Tris body + head, 99% quads, watertight, 0 non-manifold</span></div>
 </div>
 <div class="viewer" id="v3d"><div class="vmsg" id="vmsg">Loading 3D model…</div></div>
 <div class="vbar">
@@ -94,8 +94,8 @@ p{max-width:44em}
 <div class="gal" id="gal">
 <figure><img src="img/male_final_overlay.png" alt="Male final overlay: ref grey, model outline red"><figcaption>Male: grey = ref, red line = model, red fill = too much, blue = too little</figcaption></figure>
 <figure><img src="img/female_final_overlay.png" alt="Female final overlay"><figcaption>Female overlay</figcaption></figure>
-<figure><img src="img/male_4view.jpg" alt="Forma 4-view render of the male"><figcaption>Male: Forma 4-view (one hand left out: its union failed in the preview only)</figcaption></figure>
-<figure><img src="img/female_4view.jpg" alt="Forma 4-view render of the female"><figcaption>Female: Forma 4-view</figcaption></figure>
+<figure><img src="img/male_4view.jpg" alt="Forma 4-view render of the male"><figcaption>Male: Forma 4-view (pieces before bridging)</figcaption></figure>
+<figure><img src="img/female_4view.jpg" alt="Forma 4-view render of the female"><figcaption>Female: Forma 4-view (pieces before bridging)</figcaption></figure>
 <figure><img src="img/male_front.png" alt="Male front mask with landmark lines"><figcaption>Male front ref · landmarks</figcaption></figure>
 <figure><img src="img/male_side.png" alt="Male side mask with landmark lines"><figcaption>Male side ref</figcaption></figure>
 <figure><img src="img/female_front.png" alt="Female front mask with landmark lines"><figcaption>Female front ref</figcaption></figure>
@@ -130,22 +130,23 @@ p{max-width:44em}
 <div>
 <h2>Limits not met, and why</h2>
 <ul class="fixes">
-<li><span class="bad-t">Armpit +13.5 / +12 cm.</span> A small V-notch at the top of the shoulder (z ≈ 1.46 m male) is read as the armpit. The real armpit gap is about 3 cm too low.</li>
-<li><span class="bad-t">Waist +3 to +4 cm.</span> The refs disagree: the front waist is 7 cm higher than the side waist. One shape cannot match both.</li>
-<li><span class="bad-t">Side chest +4 cm (M), side hip −3 cm (F).</span> The chest depth curve is almost flat, so its peak moves easily. The hip curve has too few rings.</li>
+<li><span class="bad-t">Male front hip −3.25 cm.</span> The pelvis widens more smoothly than the ref, so the 95%-width row is lower. Width error under 1 cm.</li>
+<li><span class="bad-t">Male side chest +4 cm.</span> The chest depth curve is almost flat, so its peak moves easily. Depth error under 1 cm.</li>
+<li><span class="bad-t">Female side waist +3 cm.</span> The refs disagree: front and side waists are 7 cm apart. One shape cannot match both.</li>
+<li>Armpit is fixed: −0.75 / −1.75 cm (was +13.5 / +12).</li>
 </ul>
 <p style="font-size:14px;color:var(--mute)">Every other landmark is within 2 cm. Full table and iteration history: <code>blockout/REPORT.md</code>.</p>
 </div>
 <div>
 <h2>Top 5 to fix by hand in Blender</h2>
 <ol class="fixes">
-<li>Bridge the arm cap into the chest at the shoulder, then lift the armpit about 3 cm.</li>
-<li>Join the overlapping pieces into one skin (Bridge Edge Loops) and delete the hidden end caps.</li>
-<li>Shape the crotch and the glutes; the pelvis bottom is a flat cap.</li>
-<li>Hands are mittens; their thickness is a guess. Add the thumb.</li>
-<li>Head: jaw-to-neck transition, box ears, n-gon cap on top.</li>
+<li>Shape the crotch and glutes (one centre vertex, flat bands).</li>
+<li>Shape chest, deltoid and trapezius at the shoulder sockets.</li>
+<li>Hands are mittens; thickness is a guess. Add the thumb.</li>
+<li>Head is separate: bridge it to the neck, shape the jaw, replace the box ears.</li>
+<li>Grid-fill the n-gon caps (foot soles, hand tips).</li>
 </ol>
-<p style="font-size:14px;color:var(--mute)">Use the OBJ files to keep the quads; GLB holds triangles only. Both bodies have identical topology (856 + 124 vertices).</p>
+<p style="font-size:14px;color:var(--mute)">Use the OBJ files to keep the quads; GLB holds triangles only. Body: 719 verts, one skin, joined by <code>tools/bridge.py</code> (Forma has no bridge op).</p>
 </div>
 </div>
 </section>
@@ -163,8 +164,8 @@ p{max-width:44em}
 <li><code>blockout/tools/ref_measure.py</code>: masks, profiles, landmarks</li>
 <li><code>blockout/refs/measurements.json</code>, <code>refs/masks/</code>, <code>refs/measurements_debug.png</code></li>
 <li><code>blockout/forma/body.forma</code>, <code>head.forma</code>, <code>params_*.forma</code>: the parametric Forma scripts</li>
-<li><code>blockout/export/{male,female}_{body,head}.{glb,obj}</code>: the meshes</li>
-<li><code>blockout/previews/iter_01…12</code>, <code>previews/final</code>: overlays, Forma renders, metrics</li>
+<li><code>blockout/export/{male,female}_{body,head}.{glb,obj}</code>: the meshes (<code>_body_pieces</code> = before bridging)</li>
+<li><code>blockout/previews/iter_01…12</code>, <code>previews/final</code>: overlays, Forma renders, metrics (run 1 in <code>previews/run1_segments</code>)</li>
 <li><code>blockout/REPORT.md</code>, <code>NOTES.md</code>: results, history, Forma limits</li>
 </ul>
 </div>

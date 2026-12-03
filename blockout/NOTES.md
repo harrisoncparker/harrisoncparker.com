@@ -9,6 +9,7 @@
 - `forma eval --strict` reports V/F, WT (watertight), NM (non-manifold), genus, bbox per part.
 - `--render` 4-view PNG is orthographic (Front/Right/Top + Iso), but each view auto-frames its own extents: no camera, scale or ppm control. Named single views only (`--view front|right|...`).
 - `--draw` SVG blueprint: orthographic, auto-dimensioned, fixed 1200x900.
+- No bridge or weld op: joints are bridged in Python (`tools/bridge.py`).
 - Export writes ONE part (last assigned or named). `add()` of overlapping parts runs a CSG boolean (triangulated output). It only appends without CSG when bounding boxes do not overlap.
 
 ## Topology note
